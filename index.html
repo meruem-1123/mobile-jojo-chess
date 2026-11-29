@@ -244,6 +244,78 @@
     }
     .log-item { padding: 2px 0; border-bottom: 1px solid rgba(255,255,255,0.04); }
     .log-item:last-child { border-bottom: none; }
+/* 모바일 화면 대응 및 보드 잘림 방지 */
+
+.layout {
+min-width: 0;
+}
+
+.board-wrap {
+min-width: 0;
+}
+
+.board {
+width: 100%;
+aspect-ratio: 1 / 1;
+grid-template-columns: repeat(8, minmax(0, 1fr));
+grid-template-rows: repeat(8, minmax(0, 1fr));
+}
+
+.tile {
+min-width: 0;
+min-height: 0;
+}
+
+@media (max-width: 600px) {
+body {
+padding: 6px;
+}
+
+.layout {
+grid-template-columns: minmax(0, 1fr);
+gap: 10px;
+}
+
+.board-wrap {
+padding: 4px;
+}
+
+.tile {
+padding: 1px;
+}
+
+.tile-coord {
+font-size: 7px;
+}
+
+.unit-box {
+font-size: 9px;
+padding: 1px;
+border-radius: 3px;
+max-width: 100%;
+overflow: hidden;
+}
+
+.floor-badge,
+.status-badge {
+font-size: 7px;
+padding: 0 1px;
+}
+
+.topbar {
+padding: 8px;
+gap: 8px;
+}
+
+.status-strip {
+font-size: 11px;
+gap: 6px;
+}
+
+.sidebar {
+min-width: 0;
+}
+}
   </style>
 </head>
 <body>
