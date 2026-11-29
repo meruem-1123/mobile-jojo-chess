@@ -1,0 +1,2661 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>STAND CHECKMATE — 3단계 프로토타입</title>
+  <style>
+    :root {
+      --bg: #111318;
+      --panel: #1a1e26;
+      --panel-2: #232833;
+      --border: #323948;
+      --text: #eef1f6;
+      --muted: #9aa4b8;
+      --accent: #5b8cff;
+      --move: rgba(56, 217, 150, 0.35);
+      --capture: rgba(255, 92, 92, 0.38);
+      --special: rgba(255, 193, 7, 0.34);
+      --blocked: rgba(140, 150, 170, 0.25);
+      --select: #ffd43b;
+      --white-side: #f4f6fb;
+      --black-side: #2b303c;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 16px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans KR", sans-serif;
+    }
+
+    h1, h2, h3 { margin: 0 0 8px 0; font-weight: 700; }
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 16px;
+      margin-bottom: 14px;
+    }
+
+    .status-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .status-strip strong { color: var(--text); }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    button {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 6px 10px;
+      font-size: 12px;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    button:hover:not(:disabled) {
+      background: #2e3545;
+      border-color: var(--accent);
+    }
+    button:disabled {
+      opacity: 0.42;
+      cursor: not-allowed;
+    }
+    button.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+      font-weight: 600;
+    }
+    button.warn {
+      background: #8f6200;
+      border-color: #ffd43b;
+      color: #fff;
+      font-weight: 600;
+    }
+    button.danger {
+      border-color: #e05252;
+      color: #ff8787;
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(360px, 560px) 1fr;
+      gap: 16px;
+      align-items: start;
+    }
+
+    @media (max-width: 960px) {
+      .layout { grid-template-columns: 1fr; }
+    }
+
+    .board-wrap {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+    }
+
+    .board {
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      aspect-ratio: 1 / 1;
+      border: 2px solid var(--border);
+      border-radius: 6px;
+      overflow: hidden;
+    }
+
+    .tile {
+      position: relative;
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 3px 4px;
+      cursor: pointer;
+      user-select: none;
+      min-height: 54px;
+    }
+    .tile.light { background: #262c38; }
+    .tile.dark { background: #1c2029; }
+    .tile.selected { outline: 2px solid var(--select); outline-offset: -2px; z-index: 2; }
+    .tile.move-hint { box-shadow: inset 0 0 0 999px var(--move); }
+    .tile.capture-hint { box-shadow: inset 0 0 0 999px var(--capture); }
+    .tile.special-hint { box-shadow: inset 0 0 0 999px var(--special); }
+    .tile.zipper-blocked { box-shadow: inset 0 0 0 999px var(--blocked); }
+
+    .tile-coord {
+      font-size: 9px;
+      color: var(--muted);
+      line-height: 1;
+    }
+
+    .floor-badge {
+      font-size: 9px;
+      background: rgba(255, 193, 7, 0.22);
+      color: #ffd43b;
+      border: 1px solid rgba(255, 193, 7, 0.45);
+      border-radius: 4px;
+      padding: 0 3px;
+      align-self: flex-start;
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .unit-box {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      border-radius: 6px;
+      padding: 2px 4px;
+      font-weight: 700;
+      font-size: 11px;
+      line-height: 1.15;
+    }
+    .unit-box.WHITE {
+      background: var(--white-side);
+      color: #14171f;
+    }
+    .unit-box.BLACK {
+      background: var(--black-side);
+      color: #f4f6fb;
+      border: 1px solid #59637a;
+    }
+
+    .status-badge {
+      font-size: 9px;
+      background: rgba(180, 100, 255, 0.28);
+      color: #e5b8ff;
+      border: 1px solid rgba(180, 100, 255, 0.5);
+      border-radius: 4px;
+      padding: 0 3px;
+      align-self: center;
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .sidebar {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+    }
+
+    .pick-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      margin: 8px 0;
+    }
+    .pick-chip {
+      font-size: 11px;
+      padding: 4px 7px;
+    }
+    .pick-chip.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    .kv {
+      font-size: 12px;
+      line-height: 1.5;
+      color: var(--muted);
+    }
+    .kv strong { color: var(--text); }
+
+    .log-box {
+      max-height: 240px;
+      overflow-y: auto;
+      font-size: 12px;
+      line-height: 1.45;
+      background: #13161c;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px;
+    }
+    .log-item { padding: 2px 0; border-bottom: 1px solid rgba(255,255,255,0.04); }
+    .log-item:last-child { border-bottom: none; }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="status-strip">
+      <span>페이즈: <strong id="ui-phase">-</strong></span>
+      <span>턴: <strong id="ui-turn">-</strong></span>
+      <span>진영: <strong id="ui-active-side">-</strong></span>
+      <span>점수: <strong id="ui-score">WHITE 0 : 0 BLACK</strong> (목표 <strong id="ui-goal">-</strong>)</span>
+      <span>무점수 연속 턴: <strong id="ui-no-score">0</strong>/30</span>
+    </div>
+    <div class="controls">
+      <button id="btn-end-turn" class="primary">턴 종료</button>
+      <button id="btn-draw" disabled>무승부 요청</button>
+      <button id="btn-reset" class="danger">새 게임</button>
+    </div>
+  </div>
+
+  <div class="layout">
+    <div class="board-wrap">
+      <div id="board" class="board"></div>
+    </div>
+
+    <div class="sidebar">
+      <div id="setup-panel" class="card"></div>
+      <div id="action-panel" class="card"></div>
+      <div id="inspector-panel" class="card"></div>
+      <div class="card">
+        <h3>행동 로그</h3>
+        <div id="log-box" class="log-box"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. 카탈로그 및 레이어 정의
+    // =========================================================================
+    const MODES = {
+      BEGINNER: { label: '초급 (5기물)', count: 5, goal: 3 },
+      INTERMEDIATE: { label: '중급 (8기물)', count: 8, goal: 5 },
+      ADVANCED: { label: '상급 (10기물)', count: 10, goal: 8 }
+    };
+
+    const FLOOR_TYPES = {
+      BOMB: { code: 'BOMB', name: '폭탄', blocksEntry: false },
+      FROG: { code: 'FROG', name: '개구리', blocksEntry: false },
+      ZIPPER_DEST: { code: 'ZIPPER_DEST', name: '지퍼(도착)', blocksEntry: true },
+      SHUTTLE: { code: 'SHUTTLE', name: '우주왕복선', blocksEntry: false },
+      SHINBONE: { code: 'SHINBONE', name: '정강이뼈', blocksEntry: false },
+      ARROW: { code: 'ARROW', name: '레퀴엠 화살', blocksEntry: false },
+      DISC2: { code: 'DISC2', name: '디스크2', blocksEntry: false }
+    };
+
+    const STATUS_TYPES = {
+      STRING_PRISON: { code: 'STRING_PRISON', name: '실감옥' },
+      DISC1: { code: 'DISC1', name: '디스크1' },
+      OXYGEN: { code: 'OXYGEN', name: '과산소' }
+    };
+
+    // 피스톨즈 슬롯 목록 (4번 제외 6종)
+    const PISTOL_CODES = ['P1', 'P2', 'P3', 'P5', 'P6', 'P7'];
+
+    const STAND_SPECS = {
+      TW: { code: 'TW', name: '더 월드', canAttack: true, moves: '8방향 최대 3칸(포획 시 +1칸 성장)', note: '3칸 도달 턴 종료 시 아군 WS 생존 시 정강이뼈 전환(+1점 상대)' },
+      GB: { code: 'GB', name: '그린 베이비', canAttack: false, moves: '상방 대각선·하방 직선 1칸(Y자)', note: '인접 1칸 외 원거리·특수 공격 면역 / 최전선 도달 시 C-M 교체 및 우주왕복선 설치' },
+      TH: { code: 'TH', name: '더 핸드', canAttack: true, moves: '상하좌우 1칸', note: '공간 삭제(대시/견인) 후 THC 전환 및 턴 종료' },
+      THC: { code: 'THC', name: '더 핸드 쿨다운', canAttack: true, moves: '상하좌우 1칸', note: '다다음 아군 턴 시작 시 TH 복귀' },
+      SC: { code: 'SC', name: '실버 체리엇', canAttack: false, moves: '상하좌우 최대 2칸(직선 공격 불가)', note: '대기 턴 후 대각선 1칸 기습 포획 / 최전선 도달 시 아군 GE 있으면 CR 진화' },
+      CR: { code: 'CR', name: '체리엇 레퀴엠', canAttack: false, moves: '8방향 1칸(양측 공용 조작·이동 후 턴 종료)', note: '직접 포획 불가 / 가림막 반대 대칭 방향 포획 가능 / 파괴 시 화살 드롭' },
+      GE: { code: 'GE', name: '골드 익스피리언스', canAttack: true, moves: '상하좌우 1칸', note: '이동 후 인접 8칸 빈 곳에 개구리 1개 설치 가능 / 화살 도달 시 GER 진화 가능' },
+      GER: { code: 'GER', name: '골드 익스피리언스 레퀴엠', canAttack: false, moves: '8방향 무제한', note: '진화 시 상대 +1점·개구리 소멸 / 완전 무적·밀치기/도약 차단·설치기물 무시' },
+      SP: { code: 'SP', name: '스타 플래티나', canAttack: true, moves: '상하좌우 최대 2칸', note: '최전선 도달 시 SP TW 진화' },
+      SPTW: { code: 'SPTW', name: '스타 플래티나 더 월드', canAttack: true, moves: '상하좌우 최대 2칸', note: '시간 정지 회피 1회(발동 후 SP 퇴화 및 재진화 불가)' },
+      KQ: { code: 'KQ', name: '킬러 퀸', canAttack: true, moves: '대각선 4방향 1칸', note: '정면 1칸 상대 기물 시 하방 대각선만 이동·능력 불가 / 인접 빈 칸 폭탄 설치 / 최전선 BTD 진화 가능' },
+      BTD: { code: 'BTD', name: '바이츠 더 더스트', canAttack: true, moves: '대각선 4방향 1칸', note: '현재 칸 써드 밤 설치 / 시간 역행 루프 시 KQ 복귀 및 재진화 불가' },
+      SF: { code: 'SF', name: '스티키 핑거즈', canAttack: true, moves: '대각선 4방향 1칸', note: '3칸 이내 빈 칸에 지퍼(도착) 설치 후 지퍼(출발) 전환' },
+      ZIPPER_START: { code: 'ZIPPER_START', name: '지퍼(출발)', canAttack: false, moves: '이동 불가(절대 무적)', note: '다음 아군 턴 시작 시 지퍼(도착)로 강제 귀환·SF 복귀·턴 종료' },
+      KC: { code: 'KC', name: '킹 크림슨', canAttack: true, moves: '나이트 행마(직선1+대각선1)', note: '중간 아군 도약, 중간 상대 도약 포획 시 KCE 전환 및 턴 종료' },
+      KCE: { code: 'KCE', name: '킹 크림슨 에피타프', canAttack: true, moves: '상하좌우 1칸', note: '다다음 아군 턴 시작 시 KC 복귀' },
+      CD: { code: 'CD', name: '크레이지 다이아몬드', canAttack: true, moves: '대각선 4방향 1칸', note: '이동 후 HCD 진화 가능' },
+      HCD: { code: 'HCD', name: '힐링 크레이지 다이아몬드', canAttack: false, moves: '이동 불가(고정)', note: '좌우 1칸 아군 보호·상대 폭탄 제거 / 턴 시작 시 CD 퇴화 가능(이후 재진화 불가)' },
+      P1: { code: 'P1', name: '피스톨즈 1', canAttack: true, moves: '상하좌우 1칸(+아군 P 도탄 패스)', note: '최초 지정 P 디딤돌 연속 도탄 가능, 포획 시 턴 종료' },
+      P2: { code: 'P2', name: '피스톨즈 2', canAttack: true, moves: '상하좌우 1칸(+아군 P 도탄 패스)', note: '최초 지정 P 디딤돌 연속 도탄 가능, 포획 시 턴 종료' },
+      P3: { code: 'P3', name: '피스톨즈 3', canAttack: true, moves: '상하좌우 1칸(+아군 P 도탄 패스)', note: '최초 지정 P 디딤돌 연속 도탄 가능, 포획 시 턴 종료' },
+      P5: { code: 'P5', name: '피스톨즈 5', canAttack: true, moves: '상하좌우 1칸(+아군 P 도탄 패스)', note: '최초 지정 P 디딤돌 연속 도탄 가능, 포획 시 턴 종료' },
+      P6: { code: 'P6', name: '피스톨즈 6', canAttack: true, moves: '상하좌우 1칸(+아군 P 도탄 패스)', note: '최초 지정 P 디딤돌 연속 도탄 가능, 포획 시 턴 종료' },
+      P7: { code: 'P7', name: '피스톨즈 7', canAttack: true, moves: '상하좌우 1칸(+아군 P 도탄 패스)', note: '최초 지정 P 디딤돌 연속 도탄 가능, 포획 시 턴 종료' },
+      ST: { code: 'ST', name: '스톤 프리', canAttack: true, moves: '8방향 1칸', note: '최전선 도달 시 STU 진화' },
+      STU: { code: 'STU', name: '스톤 프리 언탱글드', canAttack: true, moves: '8방향 1칸', note: '상대 공격 시 실의 결계(실감옥 부여·공격 무효)' },
+      WR: { code: 'WR', name: '웨더 리포트', canAttack: false, moves: '상하좌우 최대 2칸', note: '인접 대각선 과산소2 부여 / HW 진화 가능 / MIH 선언 시 요격 동귀어진 가능' },
+      HW: { code: 'HW', name: '헤비 웨더', canAttack: false, moves: '상하좌우 최대 3칸', note: '주변 8칸 과산소2 부여 / 인접 1칸 외 원거리 공격 면역 / WR 복귀 불가' },
+      CM: { code: 'CM', name: '씨-문', canAttack: false, moves: '상하좌우 1칸', note: '인접 1칸 상대 기본 공격 면역 / 중력 역전 밀치기 / 우주왕복선 도달 시 MIH 진화' },
+      MIH: { code: 'MIH', name: '메이드 인 헤븐', canAttack: false, moves: '이동 불가(완전 무적·설치기물 무시)', note: '진화 당일 제외 2턴 내 우주 일순 폭풍 선언 필요 / 발동 시 십자 파괴·재배치·MIH 사망(+1점 상대)' }
+    };
+
+    const PICKABLE_CODES = [
+      'TW', 'TH', 'SC', 'GE', 'SP', 'KQ', 'SF', 'KC', 'CD',
+      'P1', 'P2', 'P3', 'P5', 'P6', 'P7',
+      'ST', 'WR', 'CM'
+    ];
+
+    // =========================================================================
+    // 2. 게임 상태
+    // =========================================================================
+    const state = {
+      phase: 'SETUP', // SETUP | DEPLOY_PLACE | CHOOSE_FIRST | PLAY | RELOCATE | GAME_OVER
+      modeKey: 'BEGINNER',
+      goalScore: 3,
+      turnNumber: 1,
+      activeSide: 'WHITE',
+      score: { WHITE: 0, BLACK: 0 },
+      noScoreTurns: 0,
+      winner: null,
+      winReason: '',
+
+      selectedPicks: { WHITE: [], BLACK: [] },
+      deploySide: 'WHITE',
+      deployQueue: { WHITE: [], BLACK: [] },
+      firstDeployer: 'WHITE',
+      selectedDeployCode: null,
+
+      // 현재 턴 진행 상태
+      hasActedThisTurn: false,
+      movedFromStraightThisTurn: false,
+      selectedTile: null,
+      legalMoves: [],
+      specialTargets: [], // { r, c, mode, label }
+      actionMode: null, // null | 'PLACE_FROG' | 'PLACE_BOMB' | 'PLACE_ZIPPER' | 'TH_DASH' | 'TH_PULL' | 'CM_PUSH' | 'WS_DISC1' | 'WS_DISC2' | 'WR_OXY' | 'PLACE_SHUTTLE'
+
+      // 대기 중인 선택/진화/미션 상태
+      pendingChoice: null, // { type, ... }
+      mihState: null, // { ownerSide, evolvedTurn, declaredTurn, pendingStorm }
+      relocateQueue: null, // { initiatorSide, orderSide, listWhite, listBlack, currentSide, currentUnit }
+
+      board: [],
+      logs: []
+    };
+
+    function createEmptyBoard() {
+      const b = [];
+      for (let r = 0; r < 8; r++) {
+        const row = [];
+        for (let c = 0; c < 8; c++) {
+          row.push({ r, c, floor: null, unit: null, status: null });
+        }
+        b.push(row);
+      }
+      return b;
+    }
+
+    function addLog(msg) {
+      const prefix = `[T${state.turnNumber}/${state.activeSide}] `;
+      state.logs.unshift(prefix + msg);
+      if (state.logs.length > 180) state.logs.pop();
+    }
+
+    function inBounds(r, c) {
+      return r >= 0 && r < 8 && c >= 0 && c < 8;
+    }
+
+    function forwardDir(side) {
+      return side === 'WHITE' ? -1 : 1;
+    }
+
+    function isDeployZone(side, r) {
+      return side === 'WHITE' ? (r === 6 || r === 7) : (r === 0 || r === 1);
+    }
+
+    function isFrontlineRow(side, r) {
+      return side === 'WHITE' ? r === 0 : r === 7;
+    }
+
+    function createUnit(code, side) {
+      const spec = STAND_SPECS[code];
+      return {
+        uid: `${side}_${code}_${Math.random().toString(36).slice(2, 7)}`,
+        code,
+        name: spec.name,
+        side,
+        status: null,
+        twRange: 1,
+        twLockedOutOfBone: false,
+        cooldownTurnsLeft: 0,
+        returnTargetCode: null,
+        sptwUsed: false,
+        neverEvolveAgain: false,
+        lastStraightMoveTurn: -999,
+        stuTurnCounter: 0,
+        zipperDestCoord: null,
+        zipperSourceTurn: -999
+      };
+    }
+
+    function findUnitTile(uid) {
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          if (state.board[r][c].unit && state.board[r][c].unit.uid === uid) {
+            return state.board[r][c];
+          }
+        }
+      }
+      return null;
+    }
+
+    function countSideFloor(side, floorCode) {
+      let cnt = 0;
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          const f = state.board[r][c].floor;
+          if (f && f.ownerSide === side && f.code === floorCode) cnt += 1;
+        }
+      }
+      return cnt;
+    }
+
+    function canPlaceFloorOnTile(tile, floorCode, ownerSide) {
+      if (!tile || tile.floor !== null) return false;
+      // 써드 밤을 제외한 일반 설치기물은 기물 위에도 깔 수 없도록 '순수 빈 칸' 기준 적용
+      // (단, 써드 밤은 BTD 서 있는 칸에 설치 가능)
+      if (floorCode !== 'THIRD_BOMB' && tile.unit !== null) return false;
+      if (floorCode === 'BOMB' && countSideFloor(ownerSide, 'BOMB') >= 1) return false;
+      if (floorCode === 'FROG' && countSideFloor(ownerSide, 'FROG') >= 1) return false;
+      return true;
+    }
+
+    function placeFloor(tile, floorCode, ownerSide, meta = {}) {
+      if (!canPlaceFloorOnTile(tile, floorCode, ownerSide)) return false;
+      const spec = FLOOR_TYPES[floorCode];
+      tile.floor = {
+        code: floorCode,
+        name: spec.name,
+        ownerSide,
+        ...meta
+      };
+      addLog(`${ownerSide}가 (${tile.r},${tile.c}) 바닥에 [${spec.name}] 설치`);
+      maintainHcdAura();
+      return true;
+    }
+
+    // =========================================================================
+    // 3. 상태기물 & HCD 오라 유지
+    // =========================================================================
+    function isUnitMovementLocked(unit) {
+      if (!unit) return false;
+      if (unit.code === 'ZIPPER_START' || unit.code === 'HCD' || unit.code === 'MIH') return true;
+      if (unit.status && (unit.status.code === 'STRING_PRISON' || unit.status.code === 'DISC1')) return true;
+      return false;
+    }
+
+    function isUnitAttackImmune(unit) {
+      if (!unit) return false;
+      if (unit.code === 'GER' || unit.code === 'ZIPPER_START' || unit.code === 'MIH') return true;
+      if (unit.status && (unit.status.code === 'STRING_PRISON' || unit.status.code === 'DISC1')) return true;
+      return false;
+    }
+
+    function isProtectedByHcd(r, c, targetSide) {
+      // HCD 좌우 1칸 (c-1, r), (c+1, r)에 위치한 아군 기물 보호
+      for (const dc of [-1, 1]) {
+        const nc = c + dc;
+        if (!inBounds(r, nc)) continue;
+        const neighbor = state.board[r][nc].unit;
+        if (neighbor && neighbor.code === 'HCD' && neighbor.side === targetSide) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    function isProtectedByCmAdjacent(attackerR, attackerC, targetR, targetC, targetUnit) {
+      if (!targetUnit || targetUnit.code !== 'CM') return false;
+      const dist = Math.abs(attackerR - targetR) + Math.abs(attackerC - targetC);
+      return dist === 1;
+    }
+
+    function isProtectedByRangeImmunity(attackerR, attackerC, targetR, targetC, targetUnit, isDirectBasicMove) {
+      if (!targetUnit) return false;
+      // GB 및 HW: 인접 8칸(거리 체비셰프 1) 밖에서의 공격 면역
+      if (targetUnit.code === 'GB' || targetUnit.code === 'HW') {
+        const cheb = Math.max(Math.abs(attackerR - targetR), Math.abs(attackerC - targetC));
+        if (cheb > 1 || !isDirectBasicMove) return true;
+      }
+      return false;
+    }
+
+    function maintainHcdAura() {
+      // HCD 좌우 1칸에 놓인 상대 폭탄 즉시 제거 (써드 밤은 유지)
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          const u = state.board[r][c].unit;
+          if (!u || u.code !== 'HCD') continue;
+          for (const dc of [-1, 1]) {
+            const nc = c + dc;
+            if (!inBounds(r, nc)) continue;
+            const f = state.board[r][nc].floor;
+            if (f && f.code === 'BOMB' && f.ownerSide !== u.side) {
+              state.board[r][nc].floor = null;
+              addLog(`HCD 보호 오라로 (${r},${nc})의 상대 [폭탄] 즉시 소멸`);
+            }
+          }
+        }
+      }
+
+      // 정강이뼈: 아군 WS 생존 시 유지, WS 제거 시 즉시 소멸
+      let whiteWsAlive = false;
+      let blackWsAlive = false;
+      let whiteGeAlive = false;
+      let blackGeAlive = false;
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          const u = state.board[r][c].unit;
+          if (!u) continue;
+          if (u.code === 'WS' || u.code === 'GB') {
+            if (u.side === 'WHITE') whiteWsAlive = true;
+            else blackWsAlive = true;
+          }
+          if (u.code === 'GE' || u.code === 'GER') {
+            if (u.side === 'WHITE') whiteGeAlive = true;
+            else blackGeAlive = true;
+          }
+        }
+      }
+
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          const f = state.board[r][c].floor;
+          if (!f) continue;
+          if (f.code === 'SHINBONE') {
+            const alive = f.ownerSide === 'WHITE' ? whiteWsAlive : blackWsAlive;
+            if (!alive) {
+              state.board[r][c].floor = null;
+              addLog(`아군 WS 소멸로 (${r},${c}) [정강이뼈] 제거`);
+            }
+          }
+          if (f.code === 'ARROW') {
+            const alive = f.ownerSide === 'WHITE' ? whiteGeAlive : blackGeAlive;
+            if (!alive) {
+              state.board[r][c].floor = null;
+              addLog(`아군 GE 계열 전멸로 (${r},${c}) [레퀴엠 화살] 제거`);
+            }
+          }
+        }
+      }
+    }
+
+    function canAttachStatus(unit, statusCode, ownerSide) {
+      if (!unit) return false;
+      if (unit.code === 'HCD') return false;
+      if (unit.status !== null) return false;
+      if (statusCode === 'OXYGEN') {
+        for (let r = 0; r < 8; r++) {
+          for (let c = 0; c < 8; c++) {
+            const u = state.board[r][c].unit;
+            if (u && u.status && u.status.code === 'OXYGEN' && u.status.ownerSide === ownerSide) {
+              return false;
+            }
+          }
+        }
+      }
+      return true;
+    }
+
+    function attachStatus(unit, statusCode, ownerSide, meta = {}) {
+      if (!canAttachStatus(unit, statusCode, ownerSide)) return false;
+      const spec = STATUS_TYPES[statusCode];
+      unit.status = {
+        code: statusCode,
+        name: spec.name,
+        ownerSide,
+        ...meta
+      };
+      addLog(`${ownerSide}가 ${unit.name}(${unit.side}) 위에 [${spec.name}] 부착`);
+      return true;
+    }
+
+    function clearStatus(unit, reason = '') {
+      if (!unit || !unit.status) return;
+      const sName = unit.status.name;
+      unit.status = null;
+      addLog(`${unit.name}(${unit.side})의 [${sName}] 제거${reason ? ` (${reason})` : ''}`);
+    }
+
+    function removeUnitAt(tile, reason = '제거', awardScore = true) {
+      const unit = tile.unit;
+      if (!unit) return null;
+      tile.unit = null;
+
+      const enemySide = unit.side === 'WHITE' ? 'BLACK' : 'WHITE';
+      if (awardScore) {
+        state.score[enemySide] += 1;
+        addLog(`${unit.name}(${unit.side}) ${reason} → ${enemySide} 1점 획득`);
+      } else {
+        addLog(`${unit.name}(${unit.side}) ${reason}`);
+      }
+
+      // KQ 제거 시 본인이 설치한 폭탄 제거
+      if (unit.code === 'KQ') {
+        for (let r = 0; r < 8; r++) {
+          for (let c = 0; c < 8; c++) {
+            const f = state.board[r][c].floor;
+            if (f && f.code === 'BOMB' && f.ownerSide === unit.side) {
+              state.board[r][c].floor = null;
+              addLog(`KQ 제거로 (${r},${c}) [폭탄] 소멸`);
+            }
+          }
+        }
+      }
+
+      // BTD 제거 시 써드 밤 제거
+      if (unit.code === 'BTD') {
+        for (let r = 0; r < 8; r++) {
+          for (let c = 0; c < 8; c++) {
+            const f = state.board[r][c].floor;
+            if (f && f.code === 'THIRD_BOMB' && f.ownerSide === unit.side) {
+              state.board[r][c].floor = null;
+              addLog(`BTD 제거로 (${r},${c}) [써드 밤] 소멸`);
+            }
+          }
+        }
+      }
+
+      // WS 제거 시 해당 진영 디스크1 및 디스크2 소멸
+      if (unit.code === 'WS') {
+        for (let r = 0; r < 8; r++) {
+          for (let c = 0; c < 8; c++) {
+            const t = state.board[r][c];
+            if (t.floor && t.floor.code === 'DISC2' && t.floor.ownerSide === unit.side) {
+              t.floor = null;
+            }
+            if (t.unit && t.unit.status && t.unit.status.code === 'DISC1' && t.unit.status.ownerSide === unit.side) {
+              t.unit.status = null;
+            }
+          }
+        }
+        addLog(`WS 제거로 ${unit.side} 진영 [디스크1/2] 소멸`);
+      }
+
+      // CR 제거 시 그 자리에 레퀴엠 화살 드롭 (착지한 기물 아래에도 설치)
+      if (unit.code === 'CR' && inBounds(tile.r, tile.c)) {
+        tile.floor = {
+          code: 'ARROW',
+          name: FLOOR_TYPES.ARROW.name,
+          ownerSide: unit.side
+        };
+        addLog(`CR 제거로 (${tile.r},${tile.c})에 [레퀴엠 화살] 드롭`);
+      }
+
+      maintainHcdAura();
+      return unit;
+    }
+
+    // =========================================================================
+    // 4. CR 대칭 방향 공격 유효 여부 판정
+    // =========================================================================
+    function canAttackCrFrom(fromR, fromC, crR, crC) {
+      // CR 상하좌우 4방향 중 인접 기물(피아 무관)이 있는지 확인
+      const orthoDirs = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+      let hasBlocker = false;
+      for (const [dr, dc] of orthoDirs) {
+        const br = crR + dr;
+        const bc = crC + dc;
+        if (!inBounds(br, bc)) continue;
+        const blocker = state.board[br][bc].unit;
+        if (!blocker) continue;
+        hasBlocker = true;
+        // 공격자의 출발 칸이 가림막 기물의 정반대 대칭 방향(CR 기준 -dr, -dc 쪽)에 있어야 함
+        const oppDr = -dr;
+        const oppDc = -dc;
+        const relR = fromR - crR;
+        const relC = fromC - crC;
+        const onOppositeRay =
+          (oppDr === 0 ? relR === 0 : Math.sign(relR) === oppDr) &&
+          (oppDc === 0 ? relC === 0 : Math.sign(relC) === oppDc) &&
+          !(relR === 0 && relC === 0);
+        if (onOppositeRay) return true;
+      }
+      if (!hasBlocker) return false;
+      return false;
+    }
+
+    // =========================================================================
+    // 5. 이동 가능 좌표 계산
+    // =========================================================================
+    function getBasicMoves(tile) {
+      const unit = tile.unit;
+      if (!unit) return [];
+      if (isUnitMovementLocked(unit)) return [];
+
+      const { r, c } = tile;
+      const side = unit.side;
+      const fwd = forwardDir(side);
+      const spec = STAND_SPECS[unit.code];
+      const result = [];
+
+      const canTargetEnemy = (targetTile, allowCapture, isDirectBasicMove = true) => {
+        if (!targetTile.unit || targetTile.unit.side === side) return false;
+        if (!allowCapture) return false;
+        const enemy = targetTile.unit;
+        if (isUnitAttackImmune(enemy)) return false;
+        if (isProtectedByHcd(targetTile.r, targetTile.c, enemy.side)) return false;
+        if (isProtectedByCmAdjacent(r, c, targetTile.r, targetTile.c, enemy)) return false;
+        if (isProtectedByRangeImmunity(r, c, targetTile.r, targetTile.c, enemy, isDirectBasicMove)) return false;
+        if (enemy.code === 'CR' && !canAttackCrFrom(r, c, targetTile.r, targetTile.c)) return false;
+        return true;
+      };
+
+      const canEnterEmpty = (targetTile) => {
+        if (targetTile.floor && targetTile.floor.code === 'ZIPPER_DEST') return false;
+        if (unit.code === 'WS' && targetTile.floor && targetTile.floor.code === 'DISC2' && targetTile.floor.ownerSide === side) {
+          return false;
+        }
+        return targetTile.unit === null;
+      };
+
+      switch (unit.code) {
+        case 'TW':
+        case 'ST':
+        case 'STU': {
+          const maxStep = unit.code === 'TW' ? unit.twRange : 1;
+          const dirs = [
+            [-1, 0], [1, 0], [0, -1], [0, 1],
+            [-1, -1], [-1, 1], [1, -1], [1, 1]
+          ];
+          for (const [dr, dc] of dirs) {
+            for (let step = 1; step <= maxStep; step++) {
+              const nr = r + dr * step;
+              const nc = c + dc * step;
+              if (!inBounds(nr, nc)) break;
+              const t = state.board[nr][nc];
+              if (t.floor && t.floor.code === 'ZIPPER_DEST') break;
+              if (!t.unit) {
+                if (canEnterEmpty(t)) result.push({ r: nr, c: nc, type: 'move' });
+              } else {
+                if (canTargetEnemy(t, true, true)) {
+                  result.push({ r: nr, c: nc, type: 'capture' });
+                }
+                break;
+              }
+            }
+          }
+          break;
+        }
+        case 'GER': {
+          const dirs = [
+            [-1, 0], [1, 0], [0, -1], [0, 1],
+            [-1, -1], [-1, 1], [1, -1], [1, 1]
+          ];
+          for (const [dr, dc] of dirs) {
+            for (let step = 1; step < 8; step++) {
+              const nr = r + dr * step;
+              const nc = c + dc * step;
+              if (!inBounds(nr, nc)) break;
+              const t = state.board[nr][nc];
+              if (t.floor && t.floor.code === 'ZIPPER_DEST') break;
+              if (t.unit) break;
+              if (canEnterEmpty(t)) result.push({ r: nr, c: nc, type: 'move' });
+            }
+          }
+          break;
+        }
+        case 'GB': {
+          // 상 방향 대각선 1칸, 하 방향 직선 1칸
+          const gbDirs = [
+            [fwd, -1], [fwd, 1],
+            [-fwd, 0]
+          ];
+          for (const [dr, dc] of gbDirs) {
+            const nr = r + dr;
+            const nc = c + dc;
+            if (!inBounds(nr, nc)) continue;
+            const t = state.board[nr][nc];
+            if (canEnterEmpty(t)) result.push({ r: nr, c: nc, type: 'move' });
+          }
+          break;
+        }
+        case 'WS': {
+          // 역 Y자: 전방 직선 1칸, 후방 좌우 대각선 1칸
+          const wsDirs = [[fwd, 0], [-fwd, -1], [-fwd, 1]];
+          for (const [dr, dc] of wsDirs) {
+            const nr = r + dr;
+            const nc = c + dc;
+            if (!inBounds(nr, nc)) continue;
+            const t = state.board[nr][nc];
+            if (canEnterEmpty(t)) result.push({ r: nr, c: nc, type: 'move' });
+          }
+          break;
+        }
+        case 'TH':
+        case 'THC':
+        case 'KCE':
+        case 'GE':
+        case 'CM':
+        case 'P1': case 'P2': case 'P3': case 'P5': case 'P6': case 'P7': {
+          const dirs = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+          for (const [dr, dc] of dirs) {
+            const nr = r + dr;
+            const nc = c + dc;
+            if (!inBounds(nr, nc)) continue;
+            const t = state.board[nr][nc];
+            if (canEnterEmpty(t)) result.push({ r: nr, c: nc, type: 'move' });
+            else if (canTargetEnemy(t, spec.canAttack, true)) result.push({ r: nr, c: nc, type: 'capture' });
+          }
+          // 피스톨즈 도탄 패스 콤보(상하좌우 1칸 아군 P를 디딤돌로 건너뛰기)
+          if (PISTOL_CODES.includes(unit.code)) {
+            const pMoves = getPistolRicochetMoves(tile);
+            for (const pm of pMoves) {
+              if (!result.some(x => x.r === pm.r && x.c === pm.c)) result.push(pm);
+            }
+          }
+          break;
+        }
+        case 'SC':
+        case 'SP':
+        case 'SPTW':
+        case 'WR':
+        case 'HW': {
+          const maxStep = unit.code === 'HW' ? 3 : 2;
+          const dirs = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+          for (const [dr, dc] of dirs) {
+            for (let step = 1; step <= maxStep; step++) {
+              const nr = r + dr * step;
+              const nc = c + dc * step;
+              if (!inBounds(nr, nc)) break;
+              const t = state.board[nr][nc];
+              if (t.floor && t.floor.code === 'ZIPPER_DEST') break;
+              if (!t.unit) {
+                if (canEnterEmpty(t)) result.push({ r: nr, c: nc, type: 'move', straightStep: step });
+              } else {
+                if (canTargetEnemy(t, spec.canAttack, true)) {
+                  result.push({ r: nr, c: nc, type: 'capture', straightStep: step });
+                }
+                break;
+              }
+            }
+          }
+          break;
+        }
+        case 'KQ':
+        case 'BTD':
+        case 'SF':
+        case 'CD': {
+          const frontEnemy = inBounds(r + fwd, c) && state.board[r + fwd][c].unit && state.board[r + fwd][c].unit.side !== side;
+          const dirs = (unit.code === 'KQ' && frontEnemy)
+            ? [[-fwd, -1], [-fwd, 1]] // 정면 1칸 상대 기물 시 하방 대각선만 이동
+            : [[-1, -1], [-1, 1], [1, -1], [1, 1]];
+          for (const [dr, dc] of dirs) {
+            const nr = r + dr;
+            const nc = c + dc;
+            if (!inBounds(nr, nc)) continue;
+            const t = state.board[nr][nc];
+            if (canEnterEmpty(t)) result.push({ r: nr, c: nc, type: 'move' });
+            else if (canTargetEnemy(t, spec.canAttack, true)) result.push({ r: nr, c: nc, type: 'capture' });
+          }
+          break;
+        }
+        case 'KC': {
+          // 직선 1칸 후 대각선 1칸 조합 생성
+          const orthos = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+          for (const [odr, odc] of orthos) {
+            const mr = r + odr;
+            const mc = c + odc;
+            if (!inBounds(mr, mc)) continue;
+            const midTile = state.board[mr][mc];
+            // GER은 뛰어넘을 수 없음
+            if (midTile.unit && midTile.unit.code === 'GER') continue;
+
+            const midUnit = midTile.unit;
+            const isMidAlly = midUnit && midUnit.side === side;
+            const isMidEnemy = midUnit && midUnit.side !== side;
+
+            // 중간 칸에 상대 기물이 있으면 뛰어넘으면서 잡는 도약 가능
+            const diagDirs = odr !== 0
+              ? [[odr, -1], [odr, 1]]
+              : [[-1, odc], [1, odc]];
+
+            for (const [ddr, ddc] of diagDirs) {
+              const fr = mr + ddr;
+              const fc = mc + ddc;
+              if (!inBounds(fr, fc)) continue;
+              const destTile = state.board[fr][fc];
+              // 최종 목적지 칸에 이미 다른 이동 기물이 서 있다면 이동 불가
+              if (destTile.unit !== null) continue;
+              if (destTile.floor && destTile.floor.code === 'ZIPPER_DEST') continue;
+
+              if (isMidEnemy) {
+                if (!isUnitAttackImmune(midUnit) && !isProtectedByHcd(mr, mc, midUnit.side) && !isProtectedByCmAdjacent(r, c, mr, mc, midUnit)) {
+                  result.push({ r: fr, c: fc, type: 'kc_jump_capture', midR: mr, midC: mc });
+                }
+              } else {
+                result.push({ r: fr, c: fc, type: isMidAlly ? 'kc_jump_ally' : 'move', midR: mr, midC: mc });
+              }
+            }
+          }
+          break;
+        }
+      }
+
+      return result;
+    }
+
+    function getPistolRicochetMoves(startTile) {
+      const startUnit = startTile.unit;
+      if (!startUnit || !PISTOL_CODES.includes(startUnit.code)) return [];
+      const side = startUnit.side;
+      const results = [];
+      const visited = new Set([`${startTile.r},${startTile.c}`]);
+
+      function dfs(curR, curC, depth) {
+        if (depth > 8) return;
+        const dirs = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+        for (const [dr, dc] of dirs) {
+          const pr = curR + dr;
+          const pc = curC + dc;
+          const jr = curR + dr * 2;
+          const jc = curC + dc * 2;
+          if (!inBounds(pr, pc) || !inBounds(jr, jc)) continue;
+          const pivotUnit = state.board[pr][pc].unit;
+          // 최초 지정 P 기물 번호(startUnit.code)와 같은 번호의 아군 P 기물만 디딤돌로 사용
+          if (!pivotUnit || pivotUnit.side !== side || pivotUnit.code !== startUnit.code) continue;
+
+          const destTile = state.board[jr][jc];
+          if (destTile.floor && destTile.floor.code === 'ZIPPER_DEST') continue;
+
+          const key = `${jr},${jc}`;
+          if (!visited.has(key)) {
+            visited.add(key);
+            if (!destTile.unit) {
+              results.push({ r: jr, c: jc, type: 'move' });
+              dfs(jr, jc, depth + 1);
+            } else if (destTile.unit.side !== side && !isUnitAttackImmune(destTile.unit) && !isProtectedByHcd(jr, jc, destTile.unit.side)) {
+              results.push({ r: jr, c: jc, type: 'capture' });
+            }
+          }
+        }
+      }
+
+      dfs(startTile.r, startTile.c, 0);
+      return results;
+    }
+
+    // =========================================================================
+    // 6. 공격 시 방어 능력(STU 실감옥 / SP TW 회피 / BTD 써드 밤) 판정
+    // =========================================================================
+    function findAdjacentStuForTile(targetR, targetC, defenderSide) {
+      // 타겟 칸 자신이 STU이거나, 타겟 칸의 상하좌우 1칸 내에 defenderSide의 STU가 있는지 확인
+      const selfU = state.board[targetR][targetC].unit;
+      if (selfU && selfU.code === 'STU' && selfU.side === defenderSide && !isUnitMovementLocked(selfU)) {
+        return selfU;
+      }
+      const ortho = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+      for (const [dr, dc] of ortho) {
+        const nr = targetR + dr;
+        const nc = targetC + dc;
+        if (!inBounds(nr, nc)) continue;
+        const u = state.board[nr][nc].unit;
+        if (u && u.code === 'STU' && u.side === defenderSide && !isUnitMovementLocked(u)) {
+          return u;
+        }
+      }
+      return null;
+    }
+
+    function findAvailableSpTw(defenderSide) {
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          const u = state.board[r][c].unit;
+          if (u && u.code === 'SPTW' && u.side === defenderSide && !u.sptwUsed) {
+            return u;
+          }
+        }
+      }
+      return null;
+    }
+
+    function hasThirdBombOnTile(tile) {
+      return tile && tile.floor && tile.floor.code === 'THIRD_BOMB';
+    }
+
+    function executeMove(fromTile, moveObj) {
+      const unit = fromTile.unit;
+      const toTile = state.board[moveObj.r][moveObj.c];
+
+      // 과산소 부착 기물이 이동하여 현재 칸에서 벗어나면 과산소 해제
+      if (unit.status && unit.status.code === 'OXYGEN') {
+        clearStatus(unit, '이동하여 칸 이탈');
+      }
+
+      // KC 직선 1칸 상대 기물 도약 포획 처리
+      if (moveObj.type === 'kc_jump_capture') {
+        const midTile = state.board[moveObj.midR][moveObj.midC];
+        const midEnemy = midTile.unit;
+        fromTile.unit = null;
+        toTile.unit = unit;
+        if (midEnemy) {
+          midTile.unit = null;
+          state.score[unit.side] += 1;
+          addLog(`KC [시간 삭제 도약] ${midEnemy.name}(${midEnemy.side}) 제거 → ${unit.side} 1점 획득`);
+        }
+        // 반전 패치 페널티: KCE 전환 및 턴 종료
+        unit.code = 'KCE';
+        unit.name = STAND_SPECS.KCE.name;
+        unit.cooldownTurnsLeft = 2;
+        unit.returnTargetCode = 'KC';
+        addLog(`KC 상대 도약 포획 페널티 → KCE 전환 및 턴 즉시 종료`);
+        state.selectedTile = null;
+        state.legalMoves = [];
+        endTurn();
+        return;
+      }
+
+      const defender = toTile.unit;
+      const isCapture = Boolean(defender && defender.side !== unit.side);
+
+      // BTD 써드 밤 상대 턴 자동 발동 판정
+      if (isCapture && defender.code === 'BTD' && hasThirdBombOnTile(toTile)) {
+        const thirdBombTile = findThirdBombTile(defender.side);
+        if (thirdBombTile && thirdBombTile.unit === null) {
+          addLog(`[써드 밤] 발동! ${defender.name}가 (${thirdBombTile.r},${thirdBombTile.c})로 역행 이동 및 KQ 복귀, 공격자 위치 리셋`);
+          toTile.unit = null;
+          thirdBombTile.floor = null;
+          thirdBombTile.unit = defender;
+          defender.code = 'KQ';
+          defender.name = STAND_SPECS.KQ.name;
+          defender.neverEvolveAgain = true;
+          state.hasActedThisTurn = true;
+          state.selectedTile = null;
+          state.legalMoves = [];
+          renderAll();
+          return;
+        } else {
+          addLog(`[써드 밤] 칸에 기물이 있어 루프 취소 → BTD 정상 피격`);
+        }
+      }
+
+      // 수비자 측 선택적 방어(STU 실의 결계 / SP TW 시간 정지 회피) 확인
+      if (isCapture) {
+        const defSide = defender.side;
+        const stuUnit = findAdjacentStuForTile(toTile.r, toTile.c, defSide);
+        const sptwUnit = findAvailableSpTw(defSide);
+        if (stuUnit || sptwUnit) {
+          state.pendingChoice = {
+            type: 'DEFENSE_CHOICE',
+            defenderSide: defSide,
+            attackerFrom: { r: fromTile.r, c: fromTile.c },
+            targetCoord: { r: toTile.r, c: toTile.c },
+            stuUid: stuUnit ? stuUnit.uid : null,
+            sptwUid: sptwUnit ? sptwUnit.uid : null
+          };
+          addLog(`${defSide} 방어 능력 선택 대기 중 (${stuUnit ? 'STU 실감옥 ' : ''}${sptwUnit ? 'SP TW 회피' : ''})`);
+          renderAll();
+          return;
+        }
+      }
+
+      finalizeMoveExecution(fromTile, toTile, unit, defender, isCapture, moveObj);
+    }
+
+    function finalizeMoveExecution(fromTile, toTile, unit, defender, isCapture, moveObj) {
+      if (unit.code === 'SC' && moveObj.straightStep) {
+        unit.lastStraightMoveTurn = state.turnNumber;
+      }
+
+      if (isCapture) {
+        const frogBeforeMove = (toTile.floor && toTile.floor.code === 'FROG' && toTile.floor.ownerSide === defender.side)
+          ? toTile.floor
+          : null;
+
+        if (frogBeforeMove) {
+          toTile.floor = null;
+          fromTile.unit = null;
+          toTile.unit = null;
+          state.score.WHITE += 1;
+          state.score.BLACK += 1;
+          addLog(`[개구리 인과 반사] ${unit.name}(${unit.side})와 ${defender.name}(${defender.side}) 동귀어진! 양측 +1점`);
+
+          const wCount = listRemainingUnits('WHITE').length;
+          const bCount = listRemainingUnits('BLACK').length;
+          if (wCount === 0 && bCount === 0) {
+            state.phase = 'GAME_OVER';
+            state.winner = frogBeforeMove.ownerSide === 'WHITE' ? 'BLACK' : 'WHITE';
+            state.winReason = `양측 마지막 기물 동귀어진 → 개구리 설치자(${frogBeforeMove.ownerSide}) 패배`;
+            addLog(state.winReason);
+            renderAll();
+            return;
+          }
+
+          state.hasActedThisTurn = true;
+          state.selectedTile = null;
+          state.legalMoves = [];
+          if (PISTOL_CODES.includes(unit.code)) {
+            endTurn();
+            return;
+          }
+          renderAll();
+          return;
+        }
+
+        fromTile.unit = null;
+        toTile.unit = unit;
+        removeUnitAt({ r: -1, c: -1, unit: defender }, '포획됨', false);
+        state.score[unit.side] += 1;
+        addLog(`${unit.side}가 ${defender.name}(${defender.side}) 포획 → ${unit.side} 1점 획득`);
+
+        if (unit.code === 'TW' && unit.twRange < 3) {
+          unit.twRange += 1;
+          addLog(`TW 이동 범위 증가 → ${unit.twRange}칸`);
+        }
+      } else {
+        fromTile.unit = null;
+        toTile.unit = unit;
+        addLog(`${unit.name}(${unit.side}) (${fromTile.r},${fromTile.c}) → (${toTile.r},${toTile.c}) 이동`);
+      }
+
+      resolveFloorOnLanding(toTile, unit);
+      checkFrontlineEvolution(toTile, unit);
+
+      if (state.phase === 'GAME_OVER' || state.phase === 'RELOCATE') {
+        renderAll();
+        return;
+      }
+
+      state.hasActedThisTurn = true;
+      state.selectedTile = null;
+      state.legalMoves = [];
+
+      // 피스톨즈 도탄 패스 시 포획했거나 도약 이동을 마쳤으면 턴 종료
+      if (PISTOL_CODES.includes(unit.code) && (isCapture || (Math.abs(toTile.r - fromTile.r) + Math.abs(toTile.c - fromTile.c) > 1))) {
+        endTurn();
+        return;
+      }
+
+      renderAll();
+    }
+
+    function resolveFloorOnLanding(landingTile, movingUnit) {
+      const floor = landingTile.floor;
+      if (!floor || !landingTile.unit || landingTile.unit.uid !== movingUnit.uid) return;
+
+      // GER은 상대 설치기물 무시
+      if (movingUnit.code === 'GER' && floor.ownerSide !== movingUnit.side) {
+        addLog(`GER이 (${landingTile.r},${landingTile.c})의 상대 [${floor.name}] 무시`);
+        return;
+      }
+
+      // MIH는 바닥 설치기물 무시
+      if (movingUnit.code === 'MIH') return;
+
+      if (floor.code === 'BOMB') {
+        if (floor.ownerSide === movingUnit.side) {
+          landingTile.floor = null;
+          addLog(`아군 [폭탄]을 밟아 폭탄만 제거되었습니다.`);
+        } else {
+          // SP TW 시간 정지 회피 기회 확인
+          const sptw = findAvailableSpTw(movingUnit.side);
+          if (sptw) {
+            state.pendingChoice = {
+              type: 'BOMB_SPTW_CHOICE',
+              defenderSide: movingUnit.side,
+              targetCoord: { r: landingTile.r, c: landingTile.c },
+              sptwUid: sptw.uid
+            };
+            addLog(`폭탄 피격 직전: ${movingUnit.side}의 SP TW 회피 선택 가능`);
+            return;
+          }
+          addLog(`상대 [폭탄] 발동! ${movingUnit.name}(${movingUnit.side}) 폭사`);
+          landingTile.floor = null;
+          removeUnitAt(landingTile, '폭탄 폭사', true);
+        }
+        return;
+      }
+
+      if (floor.code === 'DISC2') {
+        const disc1OwnerSide = floor.ownerSide;
+        if (movingUnit.side === disc1OwnerSide) {
+          landingTile.floor = null;
+          addLog(`[디스크2] 회수 성공! 대응 [디스크1] 대상 기물 원격 제거`);
+          for (let r = 0; r < 8; r++) {
+            for (let c = 0; c < 8; c++) {
+              const t = state.board[r][c];
+              if (t.unit && t.unit.status && t.unit.status.code === 'DISC1' && t.unit.status.ownerSide === disc1OwnerSide) {
+                t.unit.status = null;
+                removeUnitAt(t, '디스크2 원격 처치', true);
+              }
+            }
+          }
+        } else {
+          landingTile.floor = null;
+          addLog(`상대 기물이 [디스크2]를 밟아 인질 구출! 디스크 소멸`);
+          for (let r = 0; r < 8; r++) {
+            for (let c = 0; c < 8; c++) {
+              const t = state.board[r][c];
+              if (t.unit && t.unit.status && t.unit.status.code === 'DISC1' && t.unit.status.ownerSide === disc1OwnerSide) {
+                clearStatus(t.unit, '디스크2 구출');
+              }
+            }
+          }
+        }
+        return;
+      }
+
+      if (floor.code === 'ARROW' && movingUnit.code === 'GE' && movingUnit.side === floor.ownerSide) {
+        // GER 진화 여부 선택 기회
+        state.pendingChoice = {
+          type: 'GER_EVOLVE_CHOICE',
+          side: movingUnit.side,
+          unitUid: movingUnit.uid,
+          tileCoord: { r: landingTile.r, c: landingTile.c }
+        };
+        addLog(`GE가 [레퀴엠 화살]에 도달! GER 진화 여부를 선택하세요.`);
+        return;
+      }
+
+      if (floor.code === 'SHINBONE' && movingUnit.code === 'WS' && movingUnit.side === floor.ownerSide) {
+        landingTile.floor = null;
+        movingUnit.code = 'GB';
+        movingUnit.name = STAND_SPECS.GB.name;
+        addLog(`WS가 [정강이뼈]와 융합 → GB(그린 베이비) 진화 및 정강이뼈 소멸`);
+        maintainHcdAura();
+        return;
+      }
+
+      if (floor.code === 'SHUTTLE' && movingUnit.code === 'CM' && movingUnit.side === floor.ownerSide) {
+        landingTile.floor = null;
+        movingUnit.code = 'MIH';
+        movingUnit.name = STAND_SPECS.MIH.name;
+        state.mihState = {
+          ownerSide: movingUnit.side,
+          evolvedTurn: state.turnNumber,
+          declaredTurn: null,
+          pendingStorm: false
+        };
+        addLog(`C-M이 [우주왕복선] 도달 → MIH(메이드 인 헤븐) 강제 진화! (당일 제외 2턴 내 폭풍 선언 필요)`);
+        endTurn();
+      }
+    }
+
+    function checkFrontlineEvolution(tile, unit) {
+      if (!tile.unit || tile.unit.uid !== unit.uid) return;
+      if (!isFrontlineRow(unit.side, tile.r)) return;
+
+      if (unit.code === 'SC') {
+        const hasGe = listRemainingUnits(unit.side).some(x => x.unit.code === 'GE');
+        if (hasGe) {
+          unit.code = 'CR';
+          unit.name = STAND_SPECS.CR.name;
+          addLog(`SC 최전선 도달 & 아군 GE 생존 → CR(체리엇 레퀴엠) 강제 진화`);
+        }
+      } else if (unit.code === 'SP' && !unit.neverEvolveAgain) {
+        unit.code = 'SPTW';
+        unit.name = STAND_SPECS.SPTW.name;
+        unit.sptwUsed = false;
+        addLog(`SP 최전선 도달 → SP TW 강제 진화`);
+      } else if (unit.code === 'ST' && !unit.neverEvolveAgain) {
+        unit.code = 'STU';
+        unit.name = STAND_SPECS.STU.name;
+        unit.stuTurnCounter = 0;
+        addLog(`ST 최전선 도달 → STU 강제 진화`);
+      } else if (unit.code === 'KQ' && !unit.neverEvolveAgain) {
+        state.pendingChoice = {
+          type: 'BTD_EVOLVE_CHOICE',
+          side: unit.side,
+          unitUid: unit.uid
+        };
+        addLog(`KQ 최전선 도달 → BTD 진화 여부를 선택하세요.`);
+      } else if (unit.code === 'GB') {
+        const gbSide = unit.side;
+        tile.unit = null;
+        const cmUnit = createUnit('CM', gbSide);
+        tile.unit = cmUnit;
+        addLog(`GB 최전선 도달 → C-M(씨-문) 교체 배치! 빈 칸에 [우주왕복선]을 설치하세요.`);
+        state.actionMode = 'PLACE_SHUTTLE';
+        state.selectedTile = tile;
+        state.specialTargets = listPureEmptyTiles().map(t => ({ r: t.r, c: t.c, mode: 'PLACE_SHUTTLE', label: '우주왕복선 설치' }));
+      }
+    }
+
+    function listPureEmptyTiles() {
+      const arr = [];
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          const t = state.board[r][c];
+          if (!t.unit && !t.floor) arr.push(t);
+        }
+      }
+      return arr;
+    }
+
+    function findThirdBombTile(ownerSide) {
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          const f = state.board[r][c].floor;
+          if (f && f.code === 'THIRD_BOMB' && f.ownerSide === ownerSide) return state.board[r][c];
+        }
+      }
+      return null;
+    }
+
+    // =========================================================================
+    // 7. 특수 능력 실행 핸들러
+    // =========================================================================
+    function prepareSpecialAction(mode) {
+      const t = state.selectedTile;
+      if (!t || !t.unit || t.unit.side !== state.activeSide || state.hasActedThisTurn) return;
+      const u = t.unit;
+      if (isUnitMovementLocked(u)) return;
+
+      state.actionMode = mode;
+      state.specialTargets = [];
+
+      if (mode === 'PLACE_FROG') {
+        for (let dr = -1; dr <= 1; dr++) {
+          for (let dc = -1; dc <= 1; dc++) {
+            if (dr === 0 && dc === 0) continue;
+            const nr = t.r + dr, nc = t.c + dc;
+            if (inBounds(nr, nc) && canPlaceFloorOnTile(state.board[nr][nc], 'FROG', u.side)) {
+              state.specialTargets.push({ r: nr, c: nc, mode, label: '개구리 설치' });
+            }
+          }
+        }
+      } else if (mode === 'PLACE_BOMB') {
+        for (let dr = -1; dr <= 1; dr++) {
+          for (let dc = -1; dc <= 1; dc++) {
+            if (dr === 0 && dc === 0) continue;
+            const nr = t.r + dr, nc = t.c + dc;
+            if (inBounds(nr, nc) && canPlaceFloorOnTile(state.board[nr][nc], 'BOMB', u.side)) {
+              state.specialTargets.push({ r: nr, c: nc, mode, label: '폭탄 설치' });
+            }
+          }
+        }
+      } else if (mode === 'PLACE_ZIPPER') {
+        for (let dr = -3; dr <= 3; dr++) {
+          for (let dc = -3; dc <= 3; dc++) {
+            if (dr === 0 && dc === 0) continue;
+            const nr = t.r + dr, nc = t.c + dc;
+            if (inBounds(nr, nc) && canPlaceFloorOnTile(state.board[nr][nc], 'ZIPPER_DEST', u.side)) {
+              state.specialTargets.push({ r: nr, c: nc, mode, label: '지퍼(도착) 설치' });
+            }
+          }
+        }
+      } else if (mode === 'TH_DASH') {
+        const fwd = forwardDir(u.side);
+        for (let step = 1; step <= 4; step++) {
+          const tr = t.r + fwd * step;
+          if (!inBounds(tr, t.c)) break;
+          const target = state.board[tr][t.c];
+          if (target.unit && target.unit.side !== u.side) {
+            const frontR = tr + fwd;
+            if (inBounds(frontR, t.c) && !state.board[frontR][t.c].unit && (!state.board[frontR][t.c].floor || state.board[frontR][t.c].floor.code !== 'ZIPPER_DEST')) {
+              state.specialTargets.push({ r: frontR, c: t.c, mode, label: '공간 삭제 대시 착지' });
+            }
+          }
+        }
+      } else if (mode === 'TH_PULL') {
+        const fwd = forwardDir(u.side);
+        const pullDestR = t.r + fwd;
+        if (!inBounds(pullDestR, t.c) || state.board[pullDestR][t.c].unit) {
+          addLog('TH 바로 앞 칸에 기물이 있어 견인할 수 없습니다.');
+          return;
+        }
+        for (let step = 1; step <= 4; step++) {
+          const tr = t.r + fwd * step;
+          if (!inBounds(tr, t.c)) break;
+          const ally = state.board[tr][t.c].unit;
+          if (ally && ally.side === u.side && ally.uid !== u.uid) {
+            state.specialTargets.push({ r: tr, c: t.c, mode, label: '아군 견인 대상' });
+          }
+        }
+      } else if (mode === 'CM_PUSH') {
+        const ortho = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+        for (const [dr, dc] of ortho) {
+          const nr = t.r + dr, nc = t.c + dc;
+          if (!inBounds(nr, nc)) continue;
+          const cand = state.board[nr][nc].unit;
+          if (!cand || cand.status !== null || cand.code === 'GER' || cand.code === 'HCD') continue;
+          // 밀리는 방향(dr, dc)으로 착지 가능한 칸이 있는지 확인
+          const landing = computePushLanding(nr, nc, dr, dc);
+          if (landing) {
+            state.specialTargets.push({ r: nr, c: nc, mode, label: '밀치기 대상', pushDr: dr, pushDc: dc, landR: landing.r, landC: landing.c });
+          }
+        }
+      } else if (mode === 'WS_DISC1') {
+        const fwd = forwardDir(u.side);
+        for (const dc of [-1, 1]) {
+          const nr = t.r + fwd, nc = t.c + dc;
+          if (!inBounds(nr, nc)) continue;
+          const enemy = state.board[nr][nc].unit;
+          if (!enemy || enemy.side === u.side || !canAttachStatus(enemy, 'DISC1', u.side)) continue;
+          const hasEmptyOrtho = [[-1, 0], [1, 0], [0, -1], [0, 1]].some(([odr, odc]) => {
+            const er = nr + odr, ec = nc + odc;
+            return inBounds(er, ec) && canPlaceFloorOnTile(state.board[er][ec], 'DISC2', u.side);
+          });
+          if (hasEmptyOrtho) {
+            state.specialTargets.push({ r: nr, c: nc, mode, label: '디스크1 대상' });
+          }
+        }
+      } else if (mode === 'WR_OXY') {
+        const isHw = u.code === 'HW';
+        for (let dr = -1; dr <= 1; dr++) {
+          for (let dc = -1; dc <= 1; dc++) {
+            if (dr === 0 && dc === 0) continue;
+            if (!isHw && (dr === 0 || dc === 0)) continue; // WR은 인접 대각선 4칸만 가능
+            const nr = t.r + dr, nc = t.c + dc;
+            if (!inBounds(nr, nc)) continue;
+            const enemy = state.board[nr][nc].unit;
+            if (enemy && enemy.side !== u.side && canAttachStatus(enemy, 'OXYGEN', u.side)) {
+              state.specialTargets.push({ r: nr, c: nc, mode, label: '과산소2 부여' });
+            }
+          }
+        }
+      }
+
+      if (state.specialTargets.length === 0) {
+        addLog(`현재 조건에서 [${mode}] 대상이 없습니다.`);
+        state.actionMode = null;
+      } else {
+        addLog(`대상 칸(${state.specialTargets.length}곳)을 클릭하여 능력을 실행하세요.`);
+      }
+      renderAll();
+    }
+
+    function computePushLanding(startR, startC, dr, dc) {
+      let curR = startR;
+      let curC = startC;
+      while (true) {
+        const nextR = curR + dr;
+        const nextC = curC + dc;
+        if (!inBounds(nextR, nextC)) {
+          // 보드 끝에 도달하기 전 칸에 착지
+          return (curR === startR && curC === startC) ? null : { r: curR, c: curC };
+        }
+        const blocker = state.board[nextR][nextC].unit;
+        if (blocker) {
+          // 다른 이동 기물 바로 앞 칸에 착지
+          return (curR === startR && curC === startC) ? null : { r: curR, c: curC };
+        }
+        curR = nextR;
+        curC = nextC;
+      }
+    }
+
+    function executeSpecialTarget(targetTile) {
+      const match = state.specialTargets.find(st => st.r === targetTile.r && st.c === targetTile.c);
+      if (!match) return;
+      const actorTile = state.selectedTile;
+      const actor = actorTile ? actorTile.unit : null;
+
+      if (match.mode === 'PLACE_SHUTTLE') {
+        placeFloor(targetTile, 'SHUTTLE', state.activeSide);
+        state.actionMode = null;
+        state.specialTargets = [];
+        state.hasActedThisTurn = true;
+        state.selectedTile = null;
+        renderAll();
+        return;
+      }
+
+      if (!actor || !actorTile) return;
+
+      if (match.mode === 'PLACE_FROG') {
+        placeFloor(targetTile, 'FROG', actor.side);
+        state.hasActedThisTurn = true;
+      } else if (match.mode === 'PLACE_BOMB') {
+        placeFloor(targetTile, 'BOMB', actor.side);
+        state.hasActedThisTurn = true;
+      } else if (match.mode === 'PLACE_ZIPPER') {
+        placeFloor(targetTile, 'ZIPPER_DEST', actor.side);
+        actor.code = 'ZIPPER_START';
+        actor.name = STAND_SPECS.ZIPPER_START.name;
+        actor.zipperDestCoord = { r: targetTile.r, c: targetTile.c };
+        actor.zipperSourceTurn = state.turnNumber;
+        addLog(`SF가 (${targetTile.r},${targetTile.c})에 지퍼(도착) 설치 후 지퍼(출발) 전환`);
+        state.actionMode = null;
+        state.specialTargets = [];
+        state.selectedTile = null;
+        endTurn();
+        return;
+      } else if (match.mode === 'TH_DASH') {
+        actorTile.unit = null;
+        targetTile.unit = actor;
+        actor.code = 'THC';
+        actor.name = STAND_SPECS.THC.name;
+        actor.cooldownTurnsLeft = 2;
+        actor.returnTargetCode = 'TH';
+        addLog(`TH [공간 삭제 대시] → (${targetTile.r},${targetTile.c}) 순간이동 및 THC 전환`);
+        state.actionMode = null;
+        state.specialTargets = [];
+        state.selectedTile = null;
+        endTurn();
+        return;
+      } else if (match.mode === 'TH_PULL') {
+        const fwd = forwardDir(actor.side);
+        const destTile = state.board[actorTile.r + fwd][actorTile.c];
+        const ally = targetTile.unit;
+        targetTile.unit = null;
+        destTile.unit = ally;
+        actor.code = 'THC';
+        actor.name = STAND_SPECS.THC.name;
+        actor.cooldownTurnsLeft = 2;
+        actor.returnTargetCode = 'TH';
+        addLog(`TH [공간 삭제 견인] ${ally.name}을 (${destTile.r},${destTile.c})로 당기고 THC 전환`);
+        state.actionMode = null;
+        state.specialTargets = [];
+        state.selectedTile = null;
+        endTurn();
+        return;
+      } else if (match.mode === 'CM_PUSH') {
+        const pushedUnit = targetTile.unit;
+        const landTile = state.board[match.landR][match.landC];
+        targetTile.unit = null;
+        landTile.unit = pushedUnit;
+        addLog(`C-M [중력 역전 밀치기] ${pushedUnit.name}을 (${landTile.r},${landTile.c})로 밀어냄`);
+        resolveFloorOnLanding(landTile, pushedUnit);
+        state.hasActedThisTurn = true;
+      } else if (match.mode === 'WS_DISC1') {
+        const victim = targetTile.unit;
+        attachStatus(victim, 'DISC1', actor.side);
+        state.actionMode = 'WS_DISC2';
+        state.pendingChoice = { type: 'WS_DISC2_TILE', ownerSide: actor.side, victimCoord: { r: targetTile.r, c: targetTile.c } };
+        state.specialTargets = [];
+        for (const [odr, odc] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+          const er = targetTile.r + odr, ec = targetTile.c + odc;
+          if (inBounds(er, ec) && canPlaceFloorOnTile(state.board[er][ec], 'DISC2', actor.side)) {
+            state.specialTargets.push({ r: er, c: ec, mode: 'WS_DISC2', label: '디스크2 설치' });
+          }
+        }
+        renderAll();
+        return;
+      } else if (match.mode === 'WS_DISC2') {
+        placeFloor(targetTile, 'DISC2', actor.side);
+        state.pendingChoice = null;
+        state.hasActedThisTurn = true;
+      } else if (match.mode === 'WR_OXY') {
+        const victim = targetTile.unit;
+        attachStatus(victim, 'OXYGEN', actor.side, { stage: 2, name: '과산소2' });
+        state.hasActedThisTurn = true;
+      }
+
+      state.actionMode = null;
+      state.specialTargets = [];
+      state.selectedTile = null;
+      renderAll();
+    }
+
+    // =========================================================================
+    // 8. 진화/퇴화 및 방어 선택 처리
+    // =========================================================================
+    function evolveCdToHcd() {
+      const t = state.selectedTile;
+      if (!t || !t.unit || t.unit.code !== 'CD' || t.unit.side !== state.activeSide || t.unit.neverEvolveAgain || state.hasActedThisTurn) return;
+      t.unit.code = 'HCD';
+      t.unit.name = STAND_SPECS.HCD.name;
+      state.hasActedThisTurn = true;
+      addLog(`CD가 HCD로 진화하여 (${t.r},${t.c})에 고정됨`);
+      maintainHcdAura();
+      state.selectedTile = null;
+      renderAll();
+    }
+
+    function devolveHcdToCd() {
+      const t = state.selectedTile;
+      if (!t || !t.unit || t.unit.code !== 'HCD' || t.unit.side !== state.activeSide || state.hasActedThisTurn) return;
+      const moves = getBasicMoves({ ...t, unit: { ...t.unit, code: 'CD' } });
+      if (moves.length === 0) {
+        addLog('CD가 갇혀 있어 강제 퇴화할 수 없습니다.');
+        return;
+      }
+      t.unit.code = 'CD';
+      t.unit.name = STAND_SPECS.CD.name;
+      t.unit.neverEvolveAgain = true;
+      addLog(`HCD가 CD로 강제 퇴화! (이후 재진화 불가, 이번 턴 CD 이동 필수)`);
+      state.legalMoves = getBasicMoves(t);
+      renderAll();
+    }
+
+    function awakenWrToHw() {
+      const t = state.selectedTile;
+      if (!t || !t.unit || t.unit.code !== 'WR' || t.unit.side !== state.activeSide || state.hasActedThisTurn) return;
+      t.unit.code = 'HW';
+      t.unit.name = STAND_SPECS.HW.name;
+      addLog(`WR이 HW로 각성! (당일 턴 추가 과산소 설치 불가 및 턴 종료)`);
+      state.selectedTile = null;
+      endTurn();
+    }
+
+    function placeBtdThirdBomb() {
+      const t = state.selectedTile;
+      if (!t || !t.unit || t.unit.code !== 'BTD' || t.unit.side !== state.activeSide || state.hasActedThisTurn) return;
+      if (findThirdBombTile(t.unit.side)) {
+        addLog('이미 설치된 써드 밤이 있습니다.');
+        return;
+      }
+      t.floor = {
+        code: 'THIRD_BOMB',
+        name: '써드 밤',
+        ownerSide: t.unit.side,
+        createdTurn: state.turnNumber
+      };
+      state.hasActedThisTurn = true;
+      addLog(`BTD가 현재 칸 (${t.r},${t.c})에 [써드 밤] 설치`);
+      renderAll();
+    }
+
+    function triggerBtdLoopSelf() {
+      const t = state.selectedTile;
+      if (!t || !t.unit || t.unit.code !== 'BTD' || t.unit.side !== state.activeSide) return;
+      const tbTile = findThirdBombTile(t.unit.side);
+      if (!tbTile) return;
+      if (tbTile.floor.createdTurn === state.turnNumber) {
+        addLog('써드 밤을 설치한 당일 턴에는 발동할 수 없습니다.');
+        return;
+      }
+      if (tbTile.unit !== null) {
+        addLog('써드 밤 칸 위에 다른 기물이 있어 발동할 수 없습니다.');
+        return;
+      }
+      t.unit = null;
+      tbTile.floor = null;
+      const btdUnit = createUnit('KQ', state.activeSide);
+      btdUnit.neverEvolveAgain = true;
+      tbTile.unit = btdUnit;
+      state.hasActedThisTurn = true;
+      addLog(`[시간 역행 루프] BTD가 (${tbTile.r},${tbTile.c})로 이동 후 KQ 복귀 (재진화 불가)`);
+      state.selectedTile = null;
+      renderAll();
+    }
+
+    function declareMihStorm() {
+      if (!state.mihState || state.mihState.ownerSide !== state.activeSide) return;
+      if (state.mihState.declaredTurn !== null) return;
+      state.mihState.declaredTurn = state.turnNumber;
+      addLog(`MIH [우주 일순 폭풍] 발동 선언! 다음 내 턴 시작 시 발동 (상대 WR 요격 가능)`);
+      state.selectedTile = null;
+      endTurn();
+    }
+
+    function resolvePendingChoice(choiceType) {
+      const pc = state.pendingChoice;
+      if (!pc) return;
+
+      if (pc.type === 'BTD_EVOLVE_CHOICE') {
+        const uTile = findUnitTile(pc.unitUid);
+        if (choiceType === 'YES' && uTile && uTile.unit) {
+          uTile.unit.code = 'BTD';
+          uTile.unit.name = STAND_SPECS.BTD.name;
+          // 기존 폭탄 제거
+          for (let r = 0; r < 8; r++) {
+            for (let c = 0; c < 8; c++) {
+              const f = state.board[r][c].floor;
+              if (f && f.code === 'BOMB' && f.ownerSide === pc.side) state.board[r][c].floor = null;
+            }
+          }
+          addLog(`KQ가 BTD로 진화! 기존 폭탄 제거`);
+        } else {
+          addLog(`BTD 진화를 선택하지 않았습니다.`);
+        }
+        state.pendingChoice = null;
+        renderAll();
+        return;
+      }
+
+      if (pc.type === 'GER_EVOLVE_CHOICE') {
+        const uTile = findUnitTile(pc.unitUid);
+        if (choiceType === 'YES' && uTile && uTile.unit) {
+          uTile.floor = null;
+          uTile.unit.code = 'GER';
+          uTile.unit.name = STAND_SPECS.GER.name;
+          const enemySide = pc.side === 'WHITE' ? 'BLACK' : 'WHITE';
+          state.score[enemySide] += 1;
+          // 진화 전 설치해 둔 아군 개구리 소멸
+          for (let r = 0; r < 8; r++) {
+            for (let c = 0; c < 8; c++) {
+              const f = state.board[r][c].floor;
+              if (f && f.code === 'FROG' && f.ownerSide === pc.side) state.board[r][c].floor = null;
+            }
+          }
+          addLog(`GE가 GER로 진화! ${enemySide} +1점 및 아군 개구리 소멸`);
+        } else if (uTile) {
+          uTile.floor = null;
+          addLog(`GER 진화를 거부하여 [레퀴엠 화살] 소멸`);
+        }
+        state.pendingChoice = null;
+        renderAll();
+        return;
+      }
+
+      if (pc.type === 'DEFENSE_CHOICE') {
+        const fromTile = state.board[pc.attackerFrom.r][pc.attackerFrom.c];
+        const toTile = state.board[pc.targetCoord.r][pc.targetCoord.c];
+        const attacker = fromTile.unit;
+        const defender = toTile.unit;
+        state.pendingChoice = null;
+
+        if (choiceType === 'STU') {
+          const isSelfStu = defender && defender.uid === pc.stuUid;
+          if (isSelfStu) {
+            if (canAttachStatus(attacker, 'STRING_PRISON', pc.defenderSide)) {
+              attachStatus(attacker, 'STRING_PRISON', pc.defenderSide);
+            }
+            addLog(`STU [실의 결계] 발동! ${attacker.name} 공격 무효 및 상대 턴 종료`);
+          } else {
+            if (canAttachStatus(attacker, 'STRING_PRISON', pc.defenderSide)) {
+              attachStatus(attacker, 'STRING_PRISON', pc.defenderSide);
+            }
+            if (defender && canAttachStatus(defender, 'STRING_PRISON', pc.defenderSide)) {
+              attachStatus(defender, 'STRING_PRISON', pc.defenderSide);
+            }
+            addLog(`STU [실의 결계] 주변 아군 보호! 공격자·피격 아군 실감옥 부여 및 상대 턴 종료`);
+          }
+          state.selectedTile = null;
+          state.legalMoves = [];
+          endTurn();
+          return;
+        }
+
+        if (choiceType === 'SPTW') {
+          const sptwTile = findUnitTile(pc.sptwUid);
+          if (sptwTile && sptwTile.unit) {
+            sptwTile.unit.sptwUsed = true;
+            sptwTile.unit.code = 'SP';
+            sptwTile.unit.name = STAND_SPECS.SP.name;
+            sptwTile.unit.neverEvolveAgain = true;
+          }
+          // 공격받은 기물 주변 8칸 순수 빈 칸 중 1칸으로 회피 이동
+          const safeCandidates = [];
+          for (let dr = -1; dr <= 1; dr++) {
+            for (let dc = -1; dc <= 1; dc++) {
+              if (dr === 0 && dc === 0) continue;
+              const nr = toTile.r + dr, nc = toTile.c + dc;
+              if (inBounds(nr, nc) && !state.board[nr][nc].unit && !state.board[nr][nc].floor) {
+                safeCandidates.push(state.board[nr][nc]);
+              }
+            }
+          }
+          if (safeCandidates.length > 0 && defender) {
+            const safeTile = safeCandidates[0];
+            toTile.unit = null;
+            safeTile.unit = defender;
+            addLog(`SP TW [시간 정지 회피] 발동! ${defender.name}이 (${safeTile.r},${safeTile.c})로 회피 (SP 퇴화·재진화 불가)`);
+          }
+          state.hasActedThisTurn = true;
+          state.selectedTile = null;
+          state.legalMoves = [];
+          renderAll();
+          return;
+        }
+
+        // 방어 선택 안 함 → 일반 포획 진행
+        finalizeMoveExecution(fromTile, toTile, attacker, defender, true, { r: toTile.r, c: toTile.c, type: 'capture' });
+      }
+    }
+
+    // =========================================================================
+    // 9. MIH 우주 일순 폭풍 및 신세계 재배치
+    // =========================================================================
+    function executeMihStorm(mihTile) {
+      const mihUnit = mihTile.unit;
+      const ownerSide = mihUnit.side;
+      const { r: mr, c: mc } = mihTile;
+
+      addLog(`[우주 일순 폭풍] 발동! 기준 좌표 (${mr},${mc})`);
+
+      const orthoDirs = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+      for (const [dr, dc] of orthoDirs) {
+        for (let step = 1; step < 8; step++) {
+          const nr = mr + dr * step;
+          const nc = mc + dc * step;
+          if (!inBounds(nr, nc)) break;
+          const t = state.board[nr][nc];
+
+          // GER이 위치한 선상에서는 GER 바로 앞까지만 도달하고 GER 뒤편은 안전
+          if (t.unit && t.unit.code === 'GER') {
+            addLog(`GER이 (${nr},${nc})에서 폭풍을 차단!`);
+            break;
+          }
+
+          if (t.unit) {
+            const u = t.unit;
+            if (u.code === 'STU') {
+              // STU 제거 시 필드 모든 실감옥 해제
+              for (let rr = 0; rr < 8; rr++) {
+                for (let cc = 0; cc < 8; cc++) {
+                  const other = state.board[rr][cc].unit;
+                  if (other && other.status && other.status.code === 'STRING_PRISON') {
+                    other.status = null;
+                  }
+                }
+              }
+              addLog(`폭풍으로 STU 제거 → 모든 실감옥 해제`);
+            }
+            if (u.code === 'ZIPPER_START') {
+              u.code = 'SF';
+              u.name = STAND_SPECS.SF.name;
+              u.zipperDestCoord = null;
+              addLog(`폭풍으로 지퍼(출발) 공간 격리 해제 → SF 복귀`);
+            }
+            removeUnitAt(t, '우주 일순 폭풍 파괴', true);
+          }
+
+          if (t.floor) {
+            if (t.floor.code === 'ZIPPER_DEST') {
+              // 대응 지퍼(출발) 복귀
+              for (let rr = 0; rr < 8; rr++) {
+                for (let cc = 0; cc < 8; cc++) {
+                  const u = state.board[rr][cc].unit;
+                  if (u && u.code === 'ZIPPER_START') {
+                    u.code = 'SF';
+                    u.name = STAND_SPECS.SF.name;
+                    u.zipperDestCoord = null;
+                  }
+                }
+              }
+            }
+            t.floor = null;
+          }
+        }
+      }
+
+      // MIH 자신 제거 및 상대 진영 +1점
+      mihTile.unit = null;
+      const enemySide = ownerSide === 'WHITE' ? 'BLACK' : 'WHITE';
+      state.score[enemySide] += 1;
+      state.mihState = null;
+      addLog(`우주 일순 종료 → MIH 제거 및 ${enemySide} 1점 획득`);
+
+      // 신세계 재배치 대상 수집 (정상 이동 가능한 생존 기물만 들어 올림; GER 포함, HCD·지퍼(출발)·구속 기물 제외)
+      const liftedWhite = [];
+      const liftedBlack = [];
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          const u = state.board[r][c].unit;
+          if (!u) continue;
+          const canRelocate = (u.code === 'GER') || (!isUnitMovementLocked(u) && u.code !== 'HCD' && u.code !== 'ZIPPER_START');
+          if (canRelocate) {
+            state.board[r][c].unit = null;
+            if (u.side === 'WHITE') liftedWhite.push(u);
+            else liftedBlack.push(u);
+          }
+        }
+      }
+
+      if (liftedWhite.length > 0 || liftedBlack.length > 0) {
+        state.phase = 'RELOCATE';
+        state.relocateQueue = {
+          initiatorSide: ownerSide,
+          currentSide: ownerSide,
+          listWhite: liftedWhite,
+          listBlack: liftedBlack,
+          currentUnit: null
+        };
+        advanceRelocateTurn();
+        addLog(`신세계 재배치 시작: WHITE ${liftedWhite.length}기물, BLACK ${liftedBlack.length}기물`);
+      }
+    }
+
+    function advanceRelocateTurn() {
+      const rq = state.relocateQueue;
+      if (!rq) return;
+      const pickFromSide = (side) => {
+        const list = side === 'WHITE' ? rq.listWhite : rq.listBlack;
+        return list.shift() || null;
+      };
+
+      let nextUnit = pickFromSide(rq.currentSide);
+      let nextSide = rq.currentSide;
+      if (!nextUnit) {
+        const other = rq.currentSide === 'WHITE' ? 'BLACK' : 'WHITE';
+        nextUnit = pickFromSide(other);
+        nextSide = other;
+      }
+
+      if (!nextUnit) {
+        state.relocateQueue = null;
+        state.phase = 'PLAY';
+        addLog(`신세계 재배치 완료!`);
+        return;
+      }
+
+      rq.currentSide = nextSide;
+      rq.currentUnit = nextUnit;
+    }
+
+    function getAllowedRelocateRows(side) {
+      // 기본 끝 2줄(WHITE: 6,7 / BLACK: 0,1)부터 안쪽으로 3번째 줄 순차 확장
+      const base = side === 'WHITE' ? [7, 6, 5, 4, 3, 2, 1, 0] : [0, 1, 2, 3, 4, 5, 6, 7];
+      const twoRows = side === 'WHITE' ? [6, 7] : [0, 1];
+      const hasEmptyInTwo = twoRows.some(r => {
+        for (let c = 0; c < 8; c++) {
+          if (!state.board[r][c].unit && !state.board[r][c].floor) return true;
+        }
+        return false;
+      });
+      if (hasEmptyInTwo) return twoRows;
+      return base;
+    }
+
+    function handleRelocateTileClick(tile) {
+      const rq = state.relocateQueue;
+      if (!rq || !rq.currentUnit) return;
+      if (tile.unit || tile.floor) {
+        addLog('재배치는 이동 기물과 설치 기물이 없는 순수 빈 칸에만 가능합니다.');
+        return;
+      }
+      const allowedRows = getAllowedRelocateRows(rq.currentUnit.side);
+      if (!allowedRows.includes(tile.r)) {
+        addLog(`${rq.currentUnit.side} 재배치 허용 행이 아닙니다.`);
+        return;
+      }
+
+      tile.unit = rq.currentUnit;
+      addLog(`${rq.currentUnit.name}(${rq.currentUnit.side})을 (${tile.r},${tile.c})에 재배치`);
+      rq.currentSide = rq.currentSide === 'WHITE' ? 'BLACK' : 'WHITE';
+      advanceRelocateTurn();
+      renderAll();
+    }
+
+    // =========================================================================
+    // 10. 턴 시작 자동 복귀 / 지퍼 귀환 / 턴 종료 타이머 & 승패 판정
+    // =========================================================================
+    function processTurnStartAutoEffects(startingSide) {
+      // 1) 자동 복귀 처리 최우선 (THC, KCE, HDW)
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          const u = state.board[r][c].unit;
+          if (!u || u.side !== startingSide) continue;
+          if (u.cooldownTurnsLeft > 0 && u.returnTargetCode) {
+            u.cooldownTurnsLeft -= 1;
+            if (u.cooldownTurnsLeft === 0) {
+              const prevName = u.name;
+              u.code = u.returnTargetCode;
+              u.name = STAND_SPECS[u.code].name;
+              u.returnTargetCode = null;
+              addLog(`[자동 복귀] ${prevName} → ${u.name}(${u.code}) 복귀 (즉시 사용 가능)`);
+            }
+          }
+        }
+      }
+
+      // 2) 지퍼(출발) 다음 아군 턴 시작 시 강제 귀환 및 SF 복귀, 턴 종료
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          const t = state.board[r][c];
+          const u = t.unit;
+          if (!u || u.side !== startingSide || u.code !== 'ZIPPER_START') continue;
+          if (state.turnNumber > u.zipperSourceTurn && u.zipperDestCoord) {
+            const destTile = state.board[u.zipperDestCoord.r][u.zipperDestCoord.c];
+            t.unit = null;
+            destTile.floor = null;
+            u.code = 'SF';
+            u.name = STAND_SPECS.SF.name;
+            u.zipperDestCoord = null;
+            destTile.unit = u;
+            addLog(`지퍼(출발) → (${destTile.r},${destTile.c}) 강제 귀환 및 SF 복귀 (턴 종료)`);
+            endTurn();
+            return;
+          }
+        }
+      }
+
+      // 3) MIH 우주 일순 폭풍 발동 처리 (선언한 다음 자신의 턴 시작 시)
+      if (state.mihState && state.mihState.ownerSide === startingSide && state.mihState.declaredTurn !== null && state.turnNumber > state.mihState.declaredTurn) {
+        const mihTile = findMihTile(startingSide);
+        if (mihTile) {
+          executeMihStorm(mihTile);
+        }
+      } else if (state.mihState && state.mihState.ownerSide === startingSide && state.turnNumber > state.mihState.evolvedTurn + 2 && state.mihState.declaredTurn === null) {
+        // 진화 당일 제외 2턴 내 선언 미실행 시 MIH 제거
+        const mihTile = findMihTile(startingSide);
+        if (mihTile) {
+          addLog(`MIH 타임어택 경과(2턴 내 폭풍 미선언) → MIH 제거`);
+          removeUnitAt(mihTile, '타임어택 만료', true);
+          state.mihState = null;
+        }
+      }
+    }
+
+    function findMihTile(side) {
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          const u = state.board[r][c].unit;
+          if (u && u.code === 'MIH' && u.side === side) return state.board[r][c];
+        }
+      }
+      return null;
+    }
+
+    function processOxygenAtTurnEnd(endingSide) {
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          const tile = state.board[r][c];
+          const u = tile.unit;
+          if (!u || !u.status || u.status.code !== 'OXYGEN') continue;
+          if (u.side !== endingSide) continue;
+
+          if (u.status.stage === 2) {
+            u.status.stage = 1;
+            u.status.name = '과산소1';
+            addLog(`${u.name}(${u.side}) 이동 미실행 → [과산소2] → [과산소1] 차감`);
+          } else if (u.status.stage === 1) {
+            addLog(`${u.name}(${u.side}) [과산소1] 폭사 발동!`);
+            u.status = null;
+            removeUnitAt(tile, '순수 산소 폭사', true);
+          }
+        }
+      }
+    }
+
+    function processTwBoneCheckAtTurnEnd(endingSide) {
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          const tile = state.board[r][c];
+          const u = tile.unit;
+          if (!u || u.code !== 'TW' || u.side !== endingSide) continue;
+          if (u.twRange === 3 && !u.twLockedOutOfBone) {
+            const hasWs = listRemainingUnits(endingSide).some(x => x.unit.code === 'WS');
+            if (hasWs) {
+              tile.unit = null;
+              const enemySide = endingSide === 'WHITE' ? 'BLACK' : 'WHITE';
+              state.score[enemySide] += 1;
+              tile.floor = {
+                code: 'SHINBONE',
+                name: FLOOR_TYPES.SHINBONE.name,
+                ownerSide: endingSide
+              };
+              addLog(`TW 이동범위 3칸 도달 턴 종료 → [정강이뼈] 전환! ${enemySide} 1점 획득`);
+            } else {
+              u.twLockedOutOfBone = true;
+            }
+          }
+        }
+      }
+    }
+
+    function listRemainingUnits(side) {
+      const list = [];
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          const u = state.board[r][c].unit;
+          if (u && u.side === side) list.push({ r, c, unit: u });
+        }
+      }
+      return list;
+    }
+
+    function canSideAttackByBasicMove(side) {
+      const units = listRemainingUnits(side);
+      for (const item of units) {
+        if (isUnitMovementLocked(item.unit)) continue;
+        const spec = STAND_SPECS[item.unit.code];
+        if (!spec || !spec.canAttack) continue;
+        const moves = getBasicMoves(state.board[item.r][item.c]);
+        if (moves.some(m => m.type === 'capture' || m.type === 'kc_jump_capture')) return true;
+      }
+      return false;
+    }
+
+    function evaluateTurnEnd() {
+      if (state.phase === 'GAME_OVER') return;
+
+      const wScore = state.score.WHITE;
+      const bScore = state.score.BLACK;
+      const goal = state.goalScore;
+
+      if (wScore >= goal && bScore >= goal) {
+        state.phase = 'GAME_OVER';
+        state.winner = state.activeSide;
+        state.winReason = `양측 목표 점수(${goal}) 동시 도달 → 현재 턴 진행자(${state.activeSide}) 승리`;
+        addLog(state.winReason);
+        return;
+      }
+      if (wScore >= goal) {
+        state.phase = 'GAME_OVER';
+        state.winner = 'WHITE';
+        state.winReason = `WHITE 목표 점수(${goal}) 도달 승리`;
+        addLog(state.winReason);
+        return;
+      }
+      if (bScore >= goal) {
+        state.phase = 'GAME_OVER';
+        state.winner = 'BLACK';
+        state.winReason = `BLACK 목표 점수(${goal}) 도달 승리`;
+        addLog(state.winReason);
+        return;
+      }
+
+      const wCanAtk = canSideAttackByBasicMove('WHITE');
+      const bCanAtk = canSideAttackByBasicMove('BLACK');
+      if (!wCanAtk && !bCanAtk) {
+        const wUnits = listRemainingUnits('WHITE').length;
+        const bUnits = listRemainingUnits('BLACK').length;
+        if (wUnits !== bUnits) {
+          state.phase = 'GAME_OVER';
+          state.winner = wUnits > bUnits ? 'WHITE' : 'BLACK';
+          state.winReason = `공격 불가 교착: 남은 기물 수 우위(${state.winner}) 승리`;
+          addLog(state.winReason);
+          return;
+        }
+        if (wScore !== bScore) {
+          state.phase = 'GAME_OVER';
+          state.winner = wScore > bScore ? 'WHITE' : 'BLACK';
+          state.winReason = `공격 불가 교착(기물 수 동일): 점수 우위(${state.winner}) 승리`;
+          addLog(state.winReason);
+          return;
+        }
+        addLog('공격 불가 교착 및 동점 → 다음 턴부터 기본 이동 공격 불가 기물도 포획 가능');
+      }
+    }
+
+    function endTurn() {
+      if (state.phase !== 'PLAY' && state.phase !== 'RELOCATE') return;
+
+      const prevW = state.score.WHITE;
+      const prevB = state.score.BLACK;
+
+      processTwBoneCheckAtTurnEnd(state.activeSide);
+      processOxygenAtTurnEnd(state.activeSide);
+      maintainHcdAura();
+      evaluateTurnEnd();
+
+      if (state.phase === 'GAME_OVER') {
+        renderAll();
+        return;
+      }
+
+      if (state.score.WHITE === prevW && state.score.BLACK === prevB) {
+        state.noScoreTurns += 1;
+      } else {
+        state.noScoreTurns = 0;
+      }
+
+      state.activeSide = state.activeSide === 'WHITE' ? 'BLACK' : 'WHITE';
+      state.turnNumber += 1;
+      state.hasActedThisTurn = false;
+      state.actionMode = null;
+      state.specialTargets = [];
+      state.selectedTile = null;
+      state.legalMoves = [];
+
+      addLog(`턴 종료 → ${state.activeSide} 턴 시작`);
+      processTurnStartAutoEffects(state.activeSide);
+      renderAll();
+    }
+
+    function requestDraw() {
+      if (state.phase !== 'PLAY' || state.noScoreTurns < 30) return;
+      state.phase = 'GAME_OVER';
+      state.winner = 'DRAW';
+      state.winReason = '양측 점수 변동 없이 30턴 경과 → 무승부 성립';
+      addLog(state.winReason);
+      renderAll();
+    }
+
+    // =========================================================================
+    // 11. 픽 & 배치 흐름 제어
+    // =========================================================================
+    function initNewGame() {
+      state.phase = 'SETUP';
+      state.modeKey = 'BEGINNER';
+      state.goalScore = MODES.BEGINNER.goal;
+      state.turnNumber = 1;
+      state.activeSide = 'WHITE';
+      state.score = { WHITE: 0, BLACK: 0 };
+      state.noScoreTurns = 0;
+      state.winner = null;
+      state.winReason = '';
+      state.selectedPicks = { WHITE: [], BLACK: [] };
+      state.deploySide = 'WHITE';
+      state.deployQueue = { WHITE: [], BLACK: [] };
+      state.firstDeployer = 'WHITE';
+      state.selectedDeployCode = null;
+      state.hasActedThisTurn = false;
+      state.selectedTile = null;
+      state.legalMoves = [];
+      state.specialTargets = [];
+      state.actionMode = null;
+      state.pendingChoice = null;
+      state.mihState = null;
+      state.relocateQueue = null;
+      state.board = createEmptyBoard();
+      state.logs = [];
+      addLog('새 게임 준비를 시작했습니다. (3단계 프로토타입)');
+      renderAll();
+    }
+
+    function togglePick(side, code) {
+      const limit = MODES[state.modeKey].count;
+      const arr = state.selectedPicks[side];
+      const idx = arr.indexOf(code);
+      if (idx >= 0) {
+        arr.splice(idx, 1);
+      } else if (arr.length < limit) {
+        arr.push(code);
+      }
+      renderAll();
+    }
+
+    function startDeploymentPhase() {
+      const limit = MODES[state.modeKey].count;
+      if (state.selectedPicks.WHITE.length !== limit || state.selectedPicks.BLACK.length !== limit) return;
+      state.goalScore = MODES[state.modeKey].goal;
+      state.deployQueue.WHITE = [...state.selectedPicks.WHITE];
+      state.deployQueue.BLACK = [...state.selectedPicks.BLACK];
+      state.deploySide = state.firstDeployer;
+      state.selectedDeployCode = state.deployQueue[state.deploySide][0] || null;
+      state.phase = 'DEPLOY_PLACE';
+      addLog(`배치 단계 시작 (선배치: ${state.firstDeployer}, 목표 점수: ${state.goalScore}점)`);
+      renderAll();
+    }
+
+    function handleDeployTileClick(tile) {
+      if (state.phase !== 'DEPLOY_PLACE') return;
+      const side = state.deploySide;
+      const queue = state.deployQueue[side];
+      const code = state.selectedDeployCode;
+      if (!code || !queue.includes(code)) return;
+
+      if (!isDeployZone(side, tile.r)) {
+        addLog(`${side}는 자신의 진영(하 방향 끝 2줄)에만 배치할 수 있습니다.`);
+        renderAll();
+        return;
+      }
+      if (tile.unit) {
+        addLog('이미 이동 기물이 있는 칸입니다.');
+        renderAll();
+        return;
+      }
+
+      tile.unit = createUnit(code, side);
+      state.deployQueue[side] = queue.filter(c => c !== code);
+      addLog(`${side}가 ${STAND_SPECS[code].name}(${code})을 (${tile.r},${tile.c})에 배치했습니다.`);
+
+      const otherSide = side === 'WHITE' ? 'BLACK' : 'WHITE';
+      if (state.deployQueue[otherSide].length > 0) {
+        state.deploySide = otherSide;
+        state.selectedDeployCode = state.deployQueue[otherSide][0];
+      } else if (state.deployQueue[side].length > 0) {
+        state.selectedDeployCode = state.deployQueue[side][0];
+      } else {
+        const firstMoverChooser = state.firstDeployer === 'WHITE' ? 'BLACK' : 'WHITE';
+        state.phase = 'CHOOSE_FIRST';
+        state.activeSide = firstMoverChooser;
+        addLog(`모든 기물 배치 완료! 선배치하지 않은 ${firstMoverChooser}가 첫 이동 진영을 선택하세요.`);
+      }
+      renderAll();
+    }
+
+    function chooseFirstMover(side) {
+      if (state.phase !== 'CHOOSE_FIRST') return;
+      state.activeSide = side;
+      state.phase = 'PLAY';
+      addLog(`대전 개시! 첫 이동 진영: ${side}`);
+      renderAll();
+    }
+
+    // =========================================================================
+    // 12. 보드 클릭 & UI 렌더링
+    // =========================================================================
+    function handleTileClick(r, c) {
+      const tile = state.board[r][c];
+      if (state.phase === 'DEPLOY_PLACE') {
+        handleDeployTileClick(tile);
+        return;
+      }
+      if (state.phase === 'RELOCATE') {
+        handleRelocateTileClick(tile);
+        return;
+      }
+      if (state.phase !== 'PLAY' || state.pendingChoice) {
+        state.selectedTile = tile;
+        renderAll();
+        return;
+      }
+
+      // 특수 타겟 선택 모드 중인 경우
+      if (state.actionMode && state.specialTargets.length > 0) {
+        const hit = state.specialTargets.find(st => st.r === r && st.c === c);
+        if (hit) {
+          executeSpecialTarget(tile);
+          return;
+        }
+      }
+
+      // 기본 이동/공격 실행
+      if (state.selectedTile && !state.hasActedThisTurn) {
+        const match = state.legalMoves.find(m => m.r === r && m.c === c);
+        if (match) {
+          executeMove(state.selectedTile, match);
+          return;
+        }
+      }
+
+      state.selectedTile = tile;
+      state.actionMode = null;
+      state.specialTargets = [];
+
+      const u = tile.unit;
+      // CR은 양측 공용 조작 가능
+      const canControlUnit = u && !state.hasActedThisTurn && (u.side === state.activeSide || u.code === 'CR');
+      if (canControlUnit) {
+        state.legalMoves = getBasicMoves(tile);
+      } else {
+        state.legalMoves = [];
+      }
+      renderAll();
+    }
+
+    function renderBoard() {
+      const boardEl = document.getElementById('board');
+      boardEl.innerHTML = '';
+
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          const tile = state.board[r][c];
+          const el = document.createElement('div');
+          el.className = `tile ${(r + c) % 2 === 0 ? 'light' : 'dark'}`;
+
+          if (tile.floor && tile.floor.code === 'ZIPPER_DEST') {
+            el.classList.add('zipper-blocked');
+          }
+          if (state.selectedTile && state.selectedTile.r === r && state.selectedTile.c === c) {
+            el.classList.add('selected');
+          }
+          const sHit = state.specialTargets.find(st => st.r === r && st.c === c);
+          if (sHit) {
+            el.classList.add('special-hint');
+          } else {
+            const hint = state.legalMoves.find(m => m.r === r && m.c === c);
+            if (hint) {
+              el.classList.add((hint.type === 'capture' || hint.type === 'kc_jump_capture') ? 'capture-hint' : 'move-hint');
+            }
+          }
+
+          const coord = document.createElement('div');
+          coord.className = 'tile-coord';
+          coord.textContent = `${r},${c}`;
+          el.appendChild(coord);
+
+          if (tile.floor) {
+            const fBadge = document.createElement('div');
+            fBadge.className = 'floor-badge';
+            fBadge.textContent = `바닥:${tile.floor.name}`;
+            el.appendChild(fBadge);
+          }
+
+          if (tile.unit) {
+            const uBox = document.createElement('div');
+            uBox.className = `unit-box ${tile.unit.side}`;
+            uBox.textContent = tile.unit.code === 'TW' ? `TW(${tile.unit.twRange})` : tile.unit.code;
+            el.appendChild(uBox);
+          }
+
+          if (tile.status) {
+            const sBadge = document.createElement('div');
+            sBadge.className = 'status-badge';
+            sBadge.textContent = `상태:${tile.status.name}`;
+            el.appendChild(sBadge);
+          }
+
+          el.addEventListener('click', () => handleTileClick(r, c));
+          boardEl.appendChild(el);
+        }
+      }
+    }
+
+    function renderSetupPanel() {
+      const panel = document.getElementById('setup-panel');
+      if (state.phase === 'PLAY' || state.phase === 'GAME_OVER' || state.phase === 'RELOCATE') {
+        panel.innerHTML = `<h3>진행 상태</h3><div class="kv">모드: <strong>${MODES[state.modeKey].label}</strong> / 목표 점수: <strong>${state.goalScore}점</strong></div>`;
+        return;
+      }
+
+      if (state.phase === 'SETUP') {
+        const limit = MODES[state.modeKey].count;
+        const makeChips = (side) => PICKABLE_CODES.map(code => {
+          const active = state.selectedPicks[side].includes(code);
+          return `<button class="pick-chip ${active ? 'active' : ''}" data-side="${side}" data-code="${code}">${code}</button>`;
+        }).join('');
+
+        panel.innerHTML = `
+          <h3>1. 모드 및 기물 조합 (${limit}개 선택)</h3>
+          <div class="controls" style="margin-bottom:8px;">
+            ${Object.entries(MODES).map(([k, v]) => `
+              <button class="mode-btn ${state.modeKey === k ? 'primary' : ''}" data-mode="${k}">${v.label}</button>
+            `).join('')}
+          </div>
+          <div class="kv">선배치 진영:
+            <button class="first-dep-btn ${state.firstDeployer === 'WHITE' ? 'primary' : ''}" data-side="WHITE">WHITE</button>
+            <button class="first-dep-btn ${state.firstDeployer === 'BLACK' ? 'primary' : ''}" data-side="BLACK">BLACK</button>
+          </div>
+          <div class="kv" style="margin-top:6px;">WHITE (${state.selectedPicks.WHITE.length}/${limit})</div>
+          <div class="pick-grid">${makeChips('WHITE')}</div>
+          <div class="kv">BLACK (${state.selectedPicks.BLACK.length}/${limit})</div>
+          <div class="pick-grid">${makeChips('BLACK')}</div>
+          <button id="btn-start-deploy" class="primary" ${state.selectedPicks.WHITE.length === limit && state.selectedPicks.BLACK.length === limit ? '' : 'disabled'}>
+            배치 시작
+          </button>
+        `;
+
+        panel.querySelectorAll('.mode-btn').forEach(b => b.addEventListener('click', () => {
+          state.modeKey = b.dataset.mode;
+          state.goalScore = MODES[state.modeKey].goal;
+          state.selectedPicks.WHITE = state.selectedPicks.WHITE.slice(0, MODES[state.modeKey].count);
+          state.selectedPicks.BLACK = state.selectedPicks.BLACK.slice(0, MODES[state.modeKey].count);
+          renderAll();
+        }));
+        panel.querySelectorAll('.first-dep-btn').forEach(b => b.addEventListener('click', () => {
+          state.firstDeployer = b.dataset.side;
+          renderAll();
+        }));
+        panel.querySelectorAll('.pick-chip').forEach(b => b.addEventListener('click', () => {
+          togglePick(b.dataset.side, b.dataset.code);
+        }));
+        panel.querySelector('#btn-start-deploy').addEventListener('click', startDeploymentPhase);
+        return;
+      }
+
+      if (state.phase === 'DEPLOY_PLACE') {
+        const side = state.deploySide;
+        const queue = state.deployQueue[side];
+        panel.innerHTML = `
+          <h3>2. 기물 배치 (${side} 차례)</h3>
+          <div class="kv">자신의 진영(WHITE: 6~7행, BLACK: 0~1행) 빈 칸을 클릭해 1기물씩 배치하세요.</div>
+          <div class="pick-grid">
+            ${queue.map(code => `
+              <button class="pick-chip ${state.selectedDeployCode === code ? 'active' : ''}" data-code="${code}">${code}</button>
+            `).join('')}
+          </div>
+        `;
+        panel.querySelectorAll('.pick-chip').forEach(b => b.addEventListener('click', () => {
+          state.selectedDeployCode = b.dataset.code;
+          renderAll();
+        }));
+        return;
+      }
+
+      if (state.phase === 'CHOOSE_FIRST') {
+        panel.innerHTML = `
+          <h3>3. 첫 이동 진영 선택 (${state.activeSide} 선택)</h3>
+          <div class="controls" style="margin-top:8px;">
+            <button class="primary first-move-btn" data-side="WHITE">WHITE 선공</button>
+            <button class="primary first-move-btn" data-side="BLACK">BLACK 선공</button>
+          </div>
+        `;
+        panel.querySelectorAll('.first-move-btn').forEach(b => b.addEventListener('click', () => {
+          chooseFirstMover(b.dataset.side);
+        }));
+      }
+    }
+
+    function renderActionPanel() {
+      const panel = document.getElementById('action-panel');
+
+      if (state.phase === 'RELOCATE' && state.relocateQueue && state.relocateQueue.currentUnit) {
+        const cu = state.relocateQueue.currentUnit;
+        panel.innerHTML = `
+          <h3>신세계 재배치 중</h3>
+          <div class="kv">현재 배치할 기물: <strong>${cu.name} (${cu.code}, ${cu.side})</strong></div>
+          <div class="kv">허용된 빈 칸을 클릭하세요.</div>
+        `;
+        return;
+      }
+
+      if (state.pendingChoice) {
+        const pc = state.pendingChoice;
+        if (pc.type === 'BTD_EVOLVE_CHOICE' || pc.type === 'GER_EVOLVE_CHOICE') {
+          const title = pc.type === 'BTD_EVOLVE_CHOICE' ? 'BTD 진화 선택' : 'GER 진화 선택';
+          panel.innerHTML = `
+            <h3>${title} (${pc.side})</h3>
+            <div class="controls">
+              <button id="btn-choice-yes" class="primary">진화 실행</button>
+              <button id="btn-choice-no">진화 안 함</button>
+            </div>
+          `;
+          panel.querySelector('#btn-choice-yes').addEventListener('click', () => resolvePendingChoice('YES'));
+          panel.querySelector('#btn-choice-no').addEventListener('click', () => resolvePendingChoice('NO'));
+          return;
+        }
+        if (pc.type === 'DEFENSE_CHOICE') {
+          panel.innerHTML = `
+            <h3>방어 능력 선택 (${pc.defenderSide})</h3>
+            <div class="controls">
+              ${pc.stuUid ? `<button id="btn-def-stu" class="warn">STU 실감옥 발동</button>` : ''}
+              ${pc.sptwUid ? `<button id="btn-def-sptw" class="warn">SP TW 시간정지 회피</button>` : ''}
+              <button id="btn-def-none">방어 미사용(정상 피격)</button>
+            </div>
+          `;
+          if (panel.querySelector('#btn-def-stu')) {
+            panel.querySelector('#btn-def-stu').addEventListener('click', () => resolvePendingChoice('STU'));
+          }
+          if (panel.querySelector('#btn-def-sptw')) {
+            panel.querySelector('#btn-def-sptw').addEventListener('click', () => resolvePendingChoice('SPTW'));
+          }
+          panel.querySelector('#btn-def-none').addEventListener('click', () => resolvePendingChoice('NONE'));
+          return;
+        }
+      }
+
+      const t = state.selectedTile;
+      const u = t && t.unit ? t.unit : null;
+      if (state.phase !== 'PLAY' || !u || (u.side !== state.activeSide && u.code !== 'CR')) {
+        panel.innerHTML = `<h3>기물 특수·진화 액션</h3><div class="kv">조작 가능한 기물을 선택하면 특수/진화 버튼이 나타납니다.</div>`;
+        return;
+      }
+
+      const buttons = [];
+      if (!state.hasActedThisTurn && u.side === state.activeSide && !isUnitMovementLocked(u)) {
+        if (u.code === 'GE') buttons.push(`<button id="act-frog">개구리 설치</button>`);
+        if (u.code === 'KQ') buttons.push(`<button id="act-bomb">폭탄 설치</button>`);
+        if (u.code === 'SF') buttons.push(`<button id="act-zip">지퍼(도착) 설치</button>`);
+        if (u.code === 'TH') {
+          buttons.push(`<button id="act-th-dash">공간 삭제 대시</button>`);
+          buttons.push(`<button id="act-th-pull">공간 삭제 견인</button>`);
+        }
+        if (u.code === 'CM') buttons.push(`<button id="act-cm-push">중력 역전 밀치기</button>`);
+        if (u.code === 'WS') buttons.push(`<button id="act-ws-disc">디스크 추출</button>`);
+        if (u.code === 'WR' || u.code === 'HW') buttons.push(`<button id="act-wr-oxy">과산소2 부여</button>`);
+        if (u.code === 'WR') buttons.push(`<button id="act-wr-hw" class="warn">HW 각성(턴 종료)</button>`);
+        if (u.code === 'CD' && !u.neverEvolveAgain) buttons.push(`<button id="act-cd-hcd" class="warn">HCD 진화</button>`);
+        if (u.code === 'BTD') {
+          buttons.push(`<button id="act-btd-tb">써드 밤 설치</button>`);
+          if (findThirdBombTile(u.side)) buttons.push(`<button id="act-btd-loop" class="warn">써드 밤 역행 발동</button>`);
+        }
+      }
+
+      if (u.code === 'HCD' && u.side === state.activeSide && !state.hasActedThisTurn) {
+        buttons.push(`<button id="act-hcd-cd" class="warn">CD 강제 퇴화(이동 필수)</button>`);
+      }
+
+      if (u.code === 'MIH' && u.side === state.activeSide && state.mihState && state.mihState.declaredTurn === null) {
+        buttons.push(`<button id="act-mih-storm" class="danger">우주 일순 폭풍 선언</button>`);
+      }
+
+      panel.innerHTML = `
+        <h3>기물 특수·진화 액션 (${u.name} / ${u.code})</h3>
+        <div class="controls">${buttons.length ? buttons.join('') : '<span class="kv">사용 가능한 추가 액션이 없습니다.</span>'}</div>
+      `;
+
+      if (panel.querySelector('#act-frog')) panel.querySelector('#act-frog').addEventListener('click', () => prepareSpecialAction('PLACE_FROG'));
+      if (panel.querySelector('#act-bomb')) panel.querySelector('#act-bomb').addEventListener('click', () => prepareSpecialAction('PLACE_BOMB'));
+      if (panel.querySelector('#act-zip')) panel.querySelector('#act-zip').addEventListener('click', () => prepareSpecialAction('PLACE_ZIPPER'));
+      if (panel.querySelector('#act-th-dash')) panel.querySelector('#act-th-dash').addEventListener('click', () => prepareSpecialAction('TH_DASH'));
+      if (panel.querySelector('#act-th-pull')) panel.querySelector('#act-th-pull').addEventListener('click', () => prepareSpecialAction('TH_PULL'));
+      if (panel.querySelector('#act-cm-push')) panel.querySelector('#act-cm-push').addEventListener('click', () => prepareSpecialAction('CM_PUSH'));
+      if (panel.querySelector('#act-ws-disc')) panel.querySelector('#act-ws-disc').addEventListener('click', () => prepareSpecialAction('WS_DISC1'));
+      if (panel.querySelector('#act-wr-oxy')) panel.querySelector('#act-wr-oxy').addEventListener('click', () => prepareSpecialAction('WR_OXY'));
+      if (panel.querySelector('#act-wr-hw')) panel.querySelector('#act-wr-hw').addEventListener('click', awakenWrToHw);
+      if (panel.querySelector('#act-cd-hcd')) panel.querySelector('#act-cd-hcd').addEventListener('click', evolveCdToHcd);
+      if (panel.querySelector('#act-hcd-cd')) panel.querySelector('#act-hcd-cd').addEventListener('click', devolveHcdToCd);
+      if (panel.querySelector('#act-btd-tb')) panel.querySelector('#act-btd-tb').addEventListener('click', placeBtdThirdBomb);
+      if (panel.querySelector('#act-btd-loop')) panel.querySelector('#act-btd-loop').addEventListener('click', triggerBtdLoopSelf);
+      if (panel.querySelector('#act-mih-storm')) panel.querySelector('#act-mih-storm').addEventListener('click', declareMihStorm);
+    }
+
+    function renderInspector() {
+      const panel = document.getElementById('inspector-panel');
+      const t = state.selectedTile;
+      if (!t) {
+        panel.innerHTML = `<h3>타일 · 기물 인스펙터</h3><div class="kv">칸 또는 기물을 선택하면 3단 레이어 정보가 표시됩니다.</div>`;
+        return;
+      }
+
+      const u = t.unit;
+      const spec = u ? STAND_SPECS[u.code] : null;
+      const locked = u ? isUnitMovementLocked(u) : false;
+
+      panel.innerHTML = `
+        <h3>타일 (${t.r}, ${t.c}) 인스펙터</h3>
+        <div class="kv">
+          <div><strong>[바닥 설치기물 레이어]</strong> ${t.floor ? `${t.floor.name} (${t.floor.ownerSide})` : '없음'}</div>
+          <div><strong>[이동기물 레이어]</strong> ${u ? `${u.name} (${u.code}, ${u.side})${locked ? ' [이동구속]' : ''}` : '없음'}</div>
+          ${u && spec ? `<div>- 기본 행마: ${spec.moves}</div><div>- 능력 메모: ${spec.note}</div>` : ''}
+          <div><strong>[기물 위 상태기물 레이어]</strong> ${u && u.status ? `${u.status.name} (부착:${u.status.ownerSide})` : '없음'}</div>
+        </div>
+      `;
+    }
+
+    function renderTopbar() {
+      document.getElementById('ui-phase').textContent = state.phase;
+      document.getElementById('ui-turn').textContent = state.turnNumber;
+      document.getElementById('ui-active-side').textContent = state.activeSide;
+      document.getElementById('ui-score').textContent = `WHITE ${state.score.WHITE} : ${state.score.BLACK} BLACK`;
+      document.getElementById('ui-goal').textContent = `${state.goalScore}점`;
+      document.getElementById('ui-no-score').textContent = state.noScoreTurns;
+
+      document.getElementById('btn-end-turn').disabled = (state.phase !== 'PLAY') || Boolean(state.pendingChoice) || Boolean(state.actionMode);
+      document.getElementById('btn-draw').disabled = !(state.phase === 'PLAY' && state.noScoreTurns >= 30);
+    }
+
+    function renderLogs() {
+      const box = document.getElementById('log-box');
+      if (state.winner) {
+        box.innerHTML = `<div class="log-item"><strong>[종료] ${state.winReason}</strong></div>` +
+          state.logs.map(l => `<div class="log-item">${l}</div>`).join('');
+      } else {
+        box.innerHTML = state.logs.map(l => `<div class="log-item">${l}</div>`).join('');
+      }
+    }
+
+    function renderAll() {
+      renderTopbar();
+      renderBoard();
+      renderSetupPanel();
+      renderActionPanel();
+      renderInspector();
+      renderLogs();
+    }
+
+    document.getElementById('btn-end-turn').addEventListener('click', endTurn);
+    document.getElementById('btn-draw').addEventListener('click', requestDraw);
+    document.getElementById('btn-reset').addEventListener('click', initNewGame);
+
+    initNewGame();
+  </script>
+</body>
+</html>
